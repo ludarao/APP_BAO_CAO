@@ -3,6 +3,12 @@ import { campaignDay, campaignTeams, MAX_COUNT } from "./campaign";
 
 const team = z.string().trim().min(1).max(120);
 const count = z.number().int().min(0);
+export const campaignBaselineDay = "2026-11-30";
+export const campaignReferenceReports = z.record(campaignDay, z.record(team, z.object({
+  received: count,
+  target: count.optional(),
+  personnel: count.optional(),
+})));
 export const campaignComparisonInput = z.object({
   day: campaignDay,
   team,
@@ -36,8 +42,13 @@ export function previousCampaignDay(day: string) {
   return date.toISOString().slice(0, 10);
 }
 
-export function campaignDashboardRows(data: z.infer<typeof campaignSheetData>) {
+export function campaignDashboardRows(
+  data: z.infer<typeof campaignSheetData>,
+  day: string,
+  reference: z.infer<typeof campaignReferenceReports> = {},
+) {
   const teams = new Map(campaignTeams.map((name) => [campaignTeamKey(name), name as string]));
+  const previousDay = previousCampaignDay(day);
   const latest = new Map<string, z.infer<typeof report>>();
   const overrides = new Map<string, z.infer<typeof settings>>();
   for (const row of data.reports) {
@@ -56,13 +67,20 @@ export function campaignDashboardRows(data: z.infer<typeof campaignSheetData>) {
     const current = latest.get(`0:${key}`);
     const previous = latest.get(`-1:${key}`);
     const setting = overrides.get(key);
+    const currentReference = reference[day]?.[name];
+    const previousReference = reference[previousDay]?.[name];
     return {
       key, team: name,
-      received: current?.received ?? null,
-      previousReceived: previous?.received ?? setting?.previousReceived ?? null,
+      received: current?.received ?? currentReference?.received ?? null,
+      receivedFromReference: !current && currentReference !== undefined,
+      previousReceived: previous?.received ?? setting?.previousReceived ?? previousReference?.received ?? null,
       previousReported: previous !== undefined,
-      target: setting?.target ?? null,
-      personnel: current?.personnel ?? null,
+      previousFromReference: !previous && setting?.previousReceived == null && previousReference !== undefined,
+      previousOverride: setting?.previousReceived ?? null,
+      baselineReceived: day > campaignBaselineDay ? reference[campaignBaselineDay]?.[name]?.received ?? null : null,
+      target: setting?.target ?? currentReference?.target ?? null,
+      targetOverride: setting?.target ?? null,
+      personnel: current ? current.personnel : currentReference?.personnel ?? null,
       personnelDetails: current?.personnelDetails ?? "",
     };
   });

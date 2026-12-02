@@ -26,7 +26,7 @@
 .panel h2 { font-size: 21px; margin: 0; }
 .panel p { color: #526a73; margin: 2px 0 14px; font-size: 14px; }
 .table { overflow-x: auto; }
-.table table { width: 100%; min-width: 680px; }
+.table table { width: 100%; min-width: 830px; }
 .table th, .table td { padding: 10px 9px; text-align: left; vertical-align: top; white-space: normal; font-size: 14px; }
 .table tbody th { text-transform: none; letter-spacing: normal; color: #172f36; border-bottom: 1px solid #edf0f2; }
 .table td small { display: block; color: #526a73; font-size: 13px; }
@@ -42,6 +42,7 @@
 .previous .editor { margin-top: 6px; }
 .targetList { display: grid; max-width: 580px; }
 .targetRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #edf0f2; padding: 7px 0; font-size: 15px; }
+.targetRow small { display: block; color: #526a73; }
 .newTarget { margin-top: 15px; }
 .newTarget form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 8px; }
 .newTarget label { margin: 0; font-size: 14px; }

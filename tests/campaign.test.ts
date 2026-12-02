@@ -92,10 +92,30 @@ describe("tổng hợp báo cáo chiến dịch", () => {
         { team: "Phường Quy Nhơn", target: 12, previousReceived: 9 },
         { team: "Phường Quy Nhơn Đông", target: 0, previousReceived: 8 },
       ],
-    });
+    }, "2026-12-02");
     expect(rows[0]).toMatchObject({ received: 13, previousReported: true, previousReceived: 0,
       target: 12, personnel: 5, personnelDetails: "5 sinh viên" });
     expect(rows[1]).toMatchObject({ received: null, previousReported: false, previousReceived: 8, target: 0 });
+  });
+
+  it("giữ mốc 30/11 theo tài liệu và ưu tiên số trực tiếp khi có báo cáo", () => {
+    const team = "Phường Quy Nhơn";
+    const reference = {
+      "2026-11-30": { [team]: { received: 20 } },
+      "2026-12-01": { [team]: { received: 30, target: 25, personnel: 3 } },
+    };
+    const empty = { ok: true as const, reports: [], settings: [] };
+    const [historical] = campaignDashboardRows(empty, "2026-12-01", reference);
+    expect(historical).toMatchObject({ received: 30, receivedFromReference: true,
+      previousReceived: 20, previousFromReference: true, baselineReceived: 20, target: 25 });
+    const [live] = campaignDashboardRows({
+      ...empty,
+      reports: [{ team, dayOffset: 0, received: 0, timestamp: 1, personnel: null, personnelDetails: "" }],
+      settings: [{ team, target: 0, previousReceived: 21 }],
+    }, "2026-12-01", reference);
+    expect(live).toMatchObject({ received: 0, receivedFromReference: false, previousReceived: 21,
+      previousFromReference: false, baselineReceived: 20, target: 0, personnel: null });
+    expect(campaignDashboardRows(empty, "2026-11-30", reference)[0].baselineReceived).toBeNull();
   });
 
   it("so sánh với ngày liền trước khi qua tháng và qua năm", () => {

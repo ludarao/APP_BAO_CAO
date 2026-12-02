@@ -5,7 +5,7 @@ import type { FormEvent } from "react";
 import { CalendarDays, MapPin, RefreshCw } from "lucide-react";
 import { api } from "@/lib/client";
 import { campaignDay, MAX_COUNT, vietnamDay } from "@/lib/campaign";
-import { previousCampaignDay } from "@/lib/campaign-dashboard";
+import { campaignBaselineDay, previousCampaignDay } from "@/lib/campaign-dashboard";
 import type { CampaignComparisonInput, CampaignDashboardRow } from "@/lib/campaign-dashboard";
 import styles from "./campaign-dashboard.module.css";
 
@@ -15,6 +15,7 @@ const percentages = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFr
 const format = (value: number | null) => value === null ? "—" : integers.format(value);
 const signed = (value: number) => (value > 0 ? "+" : "") + format(value);
 const dateLabel = (day: string) => day.split("-").reverse().join("/");
+const baselineLabel = dateLabel(campaignBaselineDay).slice(0, 5);
 type ComparisonField = CampaignComparisonInput["field"];
 type View = "comparison" | "targets";
 
@@ -106,18 +107,18 @@ function DailyDashboard({ day, view, setView }: { day: string; view: View; setVi
         <>
           <div className={styles.stats} aria-label="Tổng kết trong ngày">
             <div><span>Tổng thu nhận</span><strong>{format(reported.length ? reported.reduce((sum, row) => sum + (row.received ?? 0), 0) : null)}</strong></div>
-            <div><span>Địa bàn đã gửi</span><strong>{format(reported.length)}<small> / {format(rows.length)}</small></strong></div>
+            <div><span>Địa bàn có số liệu</span><strong>{format(reported.length)}<small> / {format(rows.length)}</small></strong></div>
             <div><span>Quân số tham gia</span><strong>{format(personnel.length ? personnel.reduce((sum, row) => sum + (row.personnel ?? 0), 0) : null)}</strong>
               <small>{format(personnel.length)} địa bàn có quân số</small></div>
           </div>
           <section className={styles.panel} aria-labelledby="campaign-comparison-title">
             <h2 id="campaign-comparison-title">Kết quả và đối chiếu</h2>
-            <p>Ngày {dateLabel(day)} · Đối chiếu ngày {previousDay}</p>
+            <p>Ngày {dateLabel(day)} · Đối chiếu ngày {previousDay} và mốc {baselineLabel}</p>
             <div className={styles.table}>
               <table>
                 <thead><tr>
                   <th scope="col">Địa bàn</th><th scope="col">Thu nhận trong ngày</th><th scope="col">So với ngày trước</th>
-                  <th scope="col">So với chỉ tiêu</th><th scope="col">Quân số</th>
+                  <th scope="col">So với chỉ tiêu</th><th scope="col">So với mốc {baselineLabel}</th><th scope="col">Quân số</th>
                 </tr></thead>
                 <tbody>{rows.map((row) => (
                   <ComparisonRow key={row.key} row={row} previousDay={previousDay} disabled={busy}
@@ -134,8 +135,11 @@ function DailyDashboard({ day, view, setView }: { day: string; view: View; setVi
           <div className={styles.targetList}>
             {rows.map((row) => (
               <div className={styles.targetRow} key={row.key}>
-                <strong>{row.team}</strong>
-                <NumberEditor label={`Chỉ tiêu ngày của ${row.team}`} value={row.target} disabled={busy}
+                <div>
+                  <strong>{row.team}</strong>
+                  {row.targetOverride === null && row.target !== null && <small>Chỉ tiêu theo báo cáo Word · {format(row.target)}</small>}
+                </div>
+                <NumberEditor label={`Chỉ tiêu ngày của ${row.team}`} value={row.targetOverride} disabled={busy}
                   onSave={(value) => save(row.team, "target", value)} />
               </div>
             ))}
@@ -157,12 +161,21 @@ function ComparisonRow({ row, previousDay, disabled, onSave }: {
     ? row.received - row.previousReceived : null;
   const targetDelta = row.received !== null && row.target !== null
     ? row.received - row.target : null;
+  const targetRate = targetDelta !== null && row.target !== null && row.target > 0
+    ? ` (${percentages.format(Math.abs(targetDelta) / row.target)})` : "";
+  const baselineDelta = row.received !== null && row.baselineReceived !== null
+    ? row.received - row.baselineReceived : null;
   return (
     <tr>
       <th scope="row">{row.team}</th>
-      <td><strong className={styles.received}>{format(row.received)}</strong>{row.received === null && <small>Chưa gửi</small>}</td>
+      <td>
+        <strong className={styles.received}>{format(row.received)}</strong>
+        {row.received === null && <small>Chưa gửi</small>}
+        {row.receivedFromReference && <small>Theo báo cáo Word</small>}
+      </td>
       <td className={styles.previous}>
         <strong>{format(row.previousReceived)}</strong>
+        {row.previousFromReference && <small>Theo báo cáo Word</small>}
         {delta !== null && (
           <small className={delta < 0 ? styles.below : styles.above}>
             {signed(delta)} trường hợp
@@ -171,7 +184,7 @@ function ComparisonRow({ row, previousDay, disabled, onSave }: {
           </small>
         )}
         {!row.previousReported && (
-          <NumberEditor label={`Số ngày ${previousDay} của ${row.team}`} value={row.previousReceived} disabled={disabled}
+          <NumberEditor label={`Số ngày ${previousDay} của ${row.team}`} value={row.previousOverride} disabled={disabled}
             onSave={onSave} />
         )}
       </td>
@@ -179,7 +192,14 @@ function ComparisonRow({ row, previousDay, disabled, onSave }: {
         {row.target === null ? <small>Chưa đặt chỉ tiêu</small> : <strong>Chỉ tiêu {format(row.target)}</strong>}
         {row.received !== null && row.target !== null && row.target > 0 && <small>Đạt {percentages.format(row.received / row.target)}</small>}
         {targetDelta !== null && <small className={targetDelta < 0 ? styles.below : styles.above}>
-          {targetDelta > 0 ? `Vượt ${format(targetDelta)}` : targetDelta < 0 ? `Thiếu ${format(-targetDelta)}` : "Đủ chỉ tiêu"}
+          {targetDelta > 0 ? `Vượt ${format(targetDelta)} trường hợp${targetRate}`
+            : targetDelta < 0 ? `Thiếu ${format(-targetDelta)} trường hợp${targetRate}` : "Đủ chỉ tiêu"}
+        </small>}
+      </td>
+      <td>
+        <strong>{format(row.baselineReceived)}</strong>
+        {baselineDelta !== null && <small className={baselineDelta < 0 ? styles.below : styles.above}>
+          {signed(baselineDelta)} trường hợp
         </small>}
       </td>
       <td>

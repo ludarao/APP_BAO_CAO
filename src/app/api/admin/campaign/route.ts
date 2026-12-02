@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { campaignDay } from "@/lib/campaign";
-import { campaignComparisonInput, campaignDashboardRows, campaignSheetData } from "@/lib/campaign-dashboard";
+import { campaignComparisonInput, campaignDashboardRows, campaignReferenceReports, campaignSheetData } from "@/lib/campaign-dashboard";
 import { callCampaignSheets, campaignSheetsUrl } from "@/lib/campaign-sheets";
 import { ApiError, body, endpoint } from "@/lib/http";
 
@@ -19,7 +19,8 @@ export const GET = endpoint(async (req) => {
   const result = campaignSheetData.safeParse(await dashboardRequest({ action: "dashboard-read", day }));
   if (!result.success)
     throw new ApiError(503, "Chưa tải được số liệu Google Sheet. Hãy thử làm mới.");
-  return NextResponse.json({ day, rows: campaignDashboardRows(result.data) });
+  const reference = campaignReferenceReports.parse(JSON.parse(process.env.CAMPAIGN_REFERENCE_REPORTS || "{}"));
+  return NextResponse.json({ day, rows: campaignDashboardRows(result.data, day, reference) });
 });
 
 export const PATCH = endpoint(async (req) => {

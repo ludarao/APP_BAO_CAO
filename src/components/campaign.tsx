@@ -2,17 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { CalendarDays, CheckCircle2, MapPin, Plus, Send, Trash2, Users } from "lucide-react";
+import { CalendarDays, CheckCircle2, MapPin, Send, Users } from "lucide-react";
 import { api } from "@/lib/client";
-import { campaignInput, campaignTeams, MAX_COUNT, MAX_POINTS, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
+import { campaignInput, campaignTeams, MAX_COUNT, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
 import styles from "./campaign.module.css";
 
-type Point = { id: number; name: string; received: string };
 type Receipt = { id: string; received: number };
 
 const format = new Intl.NumberFormat("vi-VN");
-const numeric = (value: string) => value === "" ? null : Number(value);
-const blank = (id: number) => ({ id, name: "", received: "" });
 const personnelGroups = [
   "Tổ tăng cường CA tỉnh",
   "Đoàn viên, hội viên CA phường",
@@ -27,22 +24,16 @@ export default function Campaign() {
   const [day, setDay] = useState("");
   const [team, setTeam] = useState("");
   const [other, setOther] = useState("");
-  const [points, setPoints] = useState<Point[]>([blank(1)]);
+  const [received, setReceived] = useState("");
   const [personnelCounts, setPersonnelCounts] = useState(emptyPersonnel);
   const [reporter, setReporter] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const nextPoint = useRef(2);
   const attempt = useRef<{ fingerprint: string; id: string } | null>(null);
   useEffect(() => setDay(vietnamDay()), []);
 
-  const received = points.reduce((sum, point) => sum + (Number(point.received) || 0), 0);
   const personnel = personnelCounts.reduce((sum, count) => sum + Number(count), 0);
-
-  function updatePoint(id: number, field: "name" | "received", value: string) {
-    setPoints((list) => list.map((point) => point.id === id ? { ...point, [field]: value } : point));
-  }
 
   function updatePersonnel(index: number, value: string) {
     setPersonnelCounts((counts) => counts.map((count, i) => i === index ? value : count));
@@ -52,6 +43,10 @@ export default function Campaign() {
     event.preventDefault();
     if (sending || receipt) return;
     setError("");
+    if (received === "") {
+      setError("Hãy nhập tổng số thu nhận trong ngày của tổ.");
+      return;
+    }
     const payload = {
       day,
       team: team === "other" ? other : team,
@@ -59,7 +54,8 @@ export default function Campaign() {
       personnel,
       personnelDetails: personnelGroups.map((group, index) => `${group}: ${Number(personnelCounts[index])}`).join("\n"),
       reporter: reporter.trim() || undefined,
-      points: points.map(({ name, received }) => ({ name, received: numeric(received) })),
+      // Store one aggregate row in the existing Sheets payload format.
+      points: [{ name: "Tổng số của tổ công tác", received: Number(received) }],
     };
     const fingerprint = JSON.stringify(payload);
     if (attempt.current?.fingerprint !== fingerprint)
@@ -83,7 +79,7 @@ export default function Campaign() {
   }
 
   function reset() {
-    setPoints([blank(nextPoint.current++)]);
+    setReceived("");
     setPersonnelCounts(emptyPersonnel());
     setReporter("");
     setReceipt(null);
@@ -97,7 +93,7 @@ export default function Campaign() {
           <div>
             <div className={styles.kicker}><MapPin size={17} /> VNeID · Gia Lai</div>
             <h1>Báo cáo chiến dịch 15 ngày đêm</h1>
-            <p>Gửi số trường hợp thu nhận trong ngày tại từng điểm.</p>
+            <p>Gửi tổng số trường hợp thu nhận trong ngày của tổ công tác.</p>
           </div>
         </header>
 
@@ -140,54 +136,26 @@ export default function Campaign() {
               </section>
 
               <div className={styles.grid}>
-                <section className={styles.panel} aria-labelledby="campaign-points">
+                <section className={styles.panel} aria-labelledby="campaign-received">
                   <div className={styles.sectionTitle}>
                     <span className={styles.sectionIcon}><MapPin size={21} /></span>
                     <div>
-                      <h2 id="campaign-points">Số liệu từng điểm</h2>
-                      <p>Cán bộ có thể gửi link để từng điểm tự nhập hoặc điền một dòng tổng hợp. Không cần liệt kê đủ tất cả các điểm.</p>
+                      <h2 id="campaign-received">Kết quả thu nhận của tổ</h2>
+                      <p>Nhập tổng số của đơn vị đã chọn cho ngày báo cáo.</p>
                     </div>
                   </div>
-                  <div className={styles.points}>
-                    {points.map((point, index) => (
-                      <div className={styles.point} key={point.id}>
-                        <label>
-                          Tên điểm {index + 1}
-                          <input value={point.name} placeholder="Ví dụ: Nhà văn hóa khu phố 1" maxLength={120}
-                            onChange={(event) => updatePoint(point.id, "name", event.target.value)} required />
-                        </label>
-                        <label>
-                          Số thu nhận
-                          <input type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
-                            value={point.received} placeholder="0"
-                            onChange={(event) => updatePoint(point.id, "received", event.target.value)} required />
-                        </label>
-                        <button type="button" className={styles.remove} disabled={points.length === 1}
-                          aria-label={`Xóa điểm ${index + 1}`} onClick={() => setPoints((list) => list.filter(({ id }) => id !== point.id))}>
-                          <Trash2 size={18} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  <button type="button" className="button secondary" disabled={points.length >= MAX_POINTS}
-                    onClick={() => {
-                      const point = blank(nextPoint.current++);
-                      setPoints((list) => [...list, point]);
-                    }}>
-                    <Plus size={18} /> Thêm điểm
-                  </button>
+                  <label className={styles.received}>
+                    Tổng số thu nhận
+                    <input type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
+                      value={received} placeholder="0" onChange={(event) => setReceived(event.target.value)} required />
+                  </label>
                 </section>
                 <section className={styles.panel} aria-labelledby="campaign-totals">
                   <div className={styles.sectionTitle}>
                     <span className={styles.sectionIcon}><Users size={21} /></span>
-                    <h2 id="campaign-totals">Tổng của tổ</h2>
-                  </div>
-                  <div className={styles.count} aria-live="polite">
-                    <strong>{format.format(received)}</strong>
-                    <span>Trường hợp thu nhận</span>
+                    <h2 id="campaign-totals">Quân số tham gia</h2>
                   </div>
                   <fieldset className={styles.personnel}>
-                    <legend>Quân số tham gia</legend>
                     {personnelGroups.map((group, index) => (
                       <label key={group}>
                         {group}
