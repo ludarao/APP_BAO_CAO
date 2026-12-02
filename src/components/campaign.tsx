@@ -133,7 +133,7 @@ export default function Campaign() {
                     <span className={styles.sectionIcon}><MapPin size={21} /></span>
                     <div>
                       <h2 id="campaign-points">Số liệu từng điểm</h2>
-                      <p>Mỗi điểm một dòng.</p>
+                      <p>Cán bộ có thể gửi link để từng điểm tự nhập hoặc điền một dòng tổng hợp. Không cần liệt kê đủ tất cả các điểm.</p>
                     </div>
                   </div>
                   <div className={styles.points}>
