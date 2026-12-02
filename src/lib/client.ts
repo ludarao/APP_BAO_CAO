@@ -1,5 +1,4 @@
 "use client";
-import { openDB } from "idb";
 export async function api(path: string, data?: unknown, method = "POST") {
   let res: Response;
   try {
@@ -16,7 +15,7 @@ export async function api(path: string, data?: unknown, method = "POST") {
   } catch {
     throw Object.assign(
       new Error(
-        "Chưa kết nối được máy chủ. Bản nháp vẫn được giữ; hãy thử lại khi có mạng.",
+        "Chưa kết nối được máy chủ. Hãy thử lại khi có mạng.",
       ),
       { status: 0 },
     );
@@ -32,50 +31,5 @@ export async function api(path: string, data?: unknown, method = "POST") {
       detail: result.detail,
     });
   }
-  window.dispatchEvent(new Event("server-connected"));
   return result;
-}
-async function storage() {
-  return openDB("unit-reports-v1", 1, {
-    upgrade(db) {
-      db.createObjectStore("drafts");
-      db.createObjectStore("bootstrap");
-    },
-  });
-}
-export async function saveDraft(key: string, value: unknown) {
-  const db = await storage();
-  await db.put("drafts", value, key);
-}
-export async function loadDraft<T>(key: string): Promise<T | undefined> {
-  const db = await storage();
-  return db.get("drafts", key);
-}
-export async function saveBootstrap(value: unknown) {
-  const db = await storage();
-  const id = (value as { me: { id: string } }).me.id;
-  await db.put("bootstrap", value, id);
-  localStorage.setItem("report-last-user", id);
-}
-export async function loadBootstrap() {
-  const id = localStorage.getItem("report-last-user");
-  if (!id) return;
-  const db = await storage();
-  return db.get("bootstrap", id);
-}
-export async function clearOffline() {
-  const db = await storage();
-  await db.clear("drafts");
-  await db.clear("bootstrap");
-  localStorage.removeItem("report-last-user");
-}
-export function downloadJson(name: string, value: unknown) {
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
