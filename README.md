@@ -73,6 +73,8 @@ Không có thông tin project/credentials cloud được đưa sẵn vào mã ng
 - Mở `/chien-dich` để gửi báo cáo mà không cần tài khoản. Người gửi chọn ngày và tổ công tác, rồi tự thêm tên điểm và số thu nhận.
 - Google Sheet có hai tab **Báo cáo** và **Từng điểm**, liên kết bằng mã báo cáo. Mỗi lần gửi mới lưu một bản có giờ gửi riêng. Gửi lại cùng một yêu cầu sau lỗi mạng dùng lại mã cũ.
 - Để chạy trên máy chủ, đặt `CAMPAIGN_SHEETS_WEB_APP_URL` bằng URL `/exec` của Apps Script. Mã triển khai nằm trong `scripts/campaign-sheets.gs`, cần mã bảng đích và dịch vụ Google Sheets v4. Triển khai chạy dưới tên chủ sở hữu, với quyền gọi ứng dụng web **Bất kỳ ai** để nhận dữ liệu. Giữ Google Sheet ở chế độ riêng tư.
+- Quản trị viên mở `/chien-dich/tong-hop`. Mục **Nhập chỉ tiêu ngày** và số ngày trước bổ sung lưu ở tab **Đối chiếu**. Bảng tổng hợp lấy bản gửi mới nhất của mỗi địa bàn trong ngày, ưu tiên báo cáo đã gửi khi đối chiếu ngày trước.
+- Đặt `CAMPAIGN_DASHBOARD_TOKEN` bằng chuỗi ngẫu nhiên 64 ký tự hexa ở máy chủ. Thay `REPLACE_WITH_DASHBOARD_TOKEN_SHA256` trong mã Apps Script đã triển khai bằng SHA-256 của chuỗi đó.
 
 ## Nghiệp vụ quan trọng
 

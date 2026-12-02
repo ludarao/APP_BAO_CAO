@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { rateLimit } from "@/lib/auth";
 import { campaignInput, totalReceived } from "@/lib/campaign";
+import { callCampaignSheets, campaignSheetsUrl } from "@/lib/campaign-sheets";
 import { ApiError, body, endpoint } from "@/lib/http";
 
 const result = z.object({
@@ -12,8 +13,8 @@ const result = z.object({
 
 export const POST = endpoint(async (req) => {
   const input = campaignInput.parse(await body(req, 128 * 1024));
-  const url = process.env.CAMPAIGN_SHEETS_WEB_APP_URL;
-  if (!url || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url))
+  const url = campaignSheetsUrl();
+  if (!url)
     throw new ApiError(503, "Biểu mẫu chưa kết nối Google Sheet. Hãy liên hệ người quản lý.");
 
   if (process.env.VERCEL) {
@@ -22,16 +23,9 @@ export const POST = endpoint(async (req) => {
   }
 
   const failed = "Google Sheet chưa xác nhận đã lưu. Dữ liệu vẫn còn trên biểu mẫu, hãy thử gửi lại.";
-  const saved = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(input),
-    signal: AbortSignal.timeout(20000),
-  }).then(async (response) =>
-    response.ok ? result.safeParse(await response.json()) : null,
-  ).catch(() => null);
+  const saved = result.safeParse(await callCampaignSheets(url, input));
 
-  if (!saved?.success || !saved.data.ok || saved.data.id !== input.requestId)
+  if (!saved.success || !saved.data.ok || saved.data.id !== input.requestId)
     throw new ApiError(503, failed);
   return NextResponse.json({ id: input.requestId, received: totalReceived(input.points) });
 });

@@ -27,6 +27,7 @@ import Admin from "./admin";
 import Reporter from "./reporter";
 import Analytics from "./analytics";
 import ResetData from "./reset-data";
+import CampaignDashboard from "./campaign-dashboard";
 
 declare global {
   interface Window {
@@ -40,11 +41,11 @@ declare global {
     };
   }
 }
-export default function Portal() {
+export default function Portal({ initialTab = "dashboard" }: { initialTab?: string }) {
   const [data, setData] = useState<Bootstrap | null>(null),
     [loading, setLoading] = useState(true),
     [offline, setOffline] = useState(false);
-  const [tab, setTab] = useState("dashboard"),
+  const [selectedTab, setTab] = useState(initialTab),
     [notice, setNotice] = useState(""),
     [menu, setMenu] = useState(false);
   const [logout, setLogout] = useState(false),
@@ -163,10 +164,12 @@ export default function Portal() {
       </>
     );
   const admin = data.me.role === "ADMIN";
+  const tab = !admin && selectedTab === "campaign-dashboard" ? "dashboard" : selectedTab;
   const items = admin
     ? ([
         ["dashboard", "Tổng quan", LayoutDashboard],
         ["analytics", "Số liệu tổng hợp", BarChart3],
+        ["campaign-dashboard", "Tổng hợp chiến dịch", MapPinned],
         ["reports", "Theo dõi báo cáo", ClipboardList],
         ["units", "Đơn vị & tài khoản", Building2],
         ["periods", "Kỳ báo cáo", CalendarDays],
@@ -179,6 +182,7 @@ export default function Portal() {
   const titles: Record<string, string> = {
     dashboard: "Tổng quan",
     analytics: "Số liệu tổng hợp",
+    "campaign-dashboard": "Tổng hợp chiến dịch",
     reports: admin ? "Theo dõi báo cáo" : "Nhập báo cáo",
     units: "Đơn vị & tài khoản",
     periods: "Quản lý kỳ báo cáo",
@@ -307,6 +311,8 @@ export default function Portal() {
           ) : admin ? (
             tab === "analytics" ? (
               <Analytics data={data} notify={notify} />
+            ) : tab === "campaign-dashboard" ? (
+              <CampaignDashboard />
             ) : (
               <Admin data={data} tab={tab} refresh={refresh} notify={notify} />
             )

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { CalendarDays, CheckCircle2, MapPin, Plus, Send, Target, Trash2 } from "lucide-react";
+import { CalendarDays, CheckCircle2, MapPin, Plus, Send, Trash2, Users } from "lucide-react";
 import { api } from "@/lib/client";
 import { campaignInput, campaignTeams, MAX_COUNT, MAX_PERSONNEL_DETAILS, MAX_POINTS, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
 import styles from "./campaign.module.css";
@@ -11,7 +11,6 @@ type Point = { id: number; name: string; received: string };
 type Receipt = { id: string; received: number };
 
 const format = new Intl.NumberFormat("vi-VN");
-const percent = new Intl.NumberFormat("vi-VN", { style: "percent", maximumFractionDigits: 2 });
 const numeric = (value: string) => value === "" ? null : Number(value);
 const blank = (id: number) => ({ id, name: "", received: "" });
 
@@ -20,7 +19,6 @@ export default function Campaign() {
   const [team, setTeam] = useState("");
   const [other, setOther] = useState("");
   const [points, setPoints] = useState<Point[]>([blank(1)]);
-  const [target, setTarget] = useState("");
   const [personnel, setPersonnel] = useState("");
   const [personnelDetails, setPersonnelDetails] = useState("");
   const [reporter, setReporter] = useState("");
@@ -32,7 +30,6 @@ export default function Campaign() {
   useEffect(() => setDay(vietnamDay()), []);
 
   const received = points.reduce((sum, point) => sum + (Number(point.received) || 0), 0);
-  const goal = numeric(target);
 
   function updatePoint(id: number, field: "name" | "received", value: string) {
     setPoints((list) => list.map((point) => point.id === id ? { ...point, [field]: value } : point));
@@ -45,7 +42,7 @@ export default function Campaign() {
     const payload = {
       day,
       team: team === "other" ? other : team,
-      target: goal,
+      target: null,
       personnel: numeric(personnel),
       personnelDetails: personnelDetails.trim() || undefined,
       reporter: reporter.trim() || undefined,
@@ -74,7 +71,6 @@ export default function Campaign() {
 
   function reset() {
     setPoints([blank(nextPoint.current++)]);
-    setTarget("");
     setPersonnel("");
     setPersonnelDetails("");
     setReporter("");
@@ -171,18 +167,14 @@ export default function Campaign() {
                 </section>
                 <section className={styles.panel} aria-labelledby="campaign-totals">
                   <div className={styles.sectionTitle}>
-                    <span className={styles.sectionIcon}><Target size={21} /></span>
-                    <div><h2 id="campaign-totals">Tổng của tổ</h2><p>Chỉ tiêu và quân số có thể để trống.</p></div>
+                    <span className={styles.sectionIcon}><Users size={21} /></span>
+                    <div><h2 id="campaign-totals">Tổng của tổ</h2><p>Quân số có thể để trống.</p></div>
                   </div>
                   <div className={styles.count} aria-live="polite">
                     <strong>{format.format(received)}</strong>
                     <span>Trường hợp thu nhận</span>
                   </div>
                   <div className={styles.targets}>
-                    <label>Chỉ tiêu ngày
-                      <input type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
-                        value={target} placeholder="Chưa nhập" onChange={(event) => setTarget(event.target.value)} />
-                    </label>
                     <label>Quân số tham gia
                       <input type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
                         value={personnel} placeholder="Chưa nhập" onChange={(event) => setPersonnel(event.target.value)} />
@@ -198,13 +190,6 @@ export default function Campaign() {
                       </small>
                     </label>
                   </div>
-                  {goal !== null && (
-                    <span className={received < goal ? styles.shortfall : styles.achievement}>
-                      {received > goal ? `Vượt ${format.format(received - goal)}`
-                        : received < goal ? `Thiếu ${format.format(goal - received)}` : "Đạt chỉ tiêu"}
-                      {goal > 0 && ` · ${percent.format(received / goal)}`}
-                    </span>
-                  )}
                 </section>
               </div>
               <div className={styles.submit}>

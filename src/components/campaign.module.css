@@ -33,16 +33,12 @@
 .personnelDetails { grid-column: 1 / -1; }
 .personnelDetails textarea { font-size: 16px; }
 .personnelDetails small { color: #526a73; font-size: 13px; line-height: 1.5; }
-.achievement, .shortfall { display: inline-block; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 8px; }
-.achievement { color: #105c45; background: #e5f6ed; }
-.shortfall { color: #8e4612; background: #fff1de; }
 .submit { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 16px; }
 .error { color: #923b28; font-size: 14px; margin: 0; }
 .receipt { color: #105c45; }
 .receipt p { color: #425b65; font-size: 16px; }
 @media (max-width: 720px) {
   .grid { grid-template-columns: 1fr; }
-  .targets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 450px) {
   .context, .submit { display: grid; grid-template-columns: minmax(0, 1fr); }

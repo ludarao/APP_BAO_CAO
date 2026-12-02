@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { campaignInput } from "../src/lib/campaign";
+import { campaignDashboardRows, previousCampaignDay } from "../src/lib/campaign-dashboard";
 
 const input = {
   requestId: "2b8fba08-145b-4f2d-8bc1-a9fa9f91e9c5",
@@ -76,5 +77,29 @@ describe("báo cáo chiến dịch", () => {
     expect(send(input)).toEqual({ ok: true, id: input.requestId });
     expect(send({ ...input, target: 0 })).toEqual({ ok: false, id: input.requestId });
     expect(batchUpdate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("tổng hợp báo cáo chiến dịch", () => {
+  it("chọn lần gửi mới nhất và dùng số đã báo trước số nhập bổ sung", () => {
+    const report = { team: "  phường  Quy Nhơn ", dayOffset: 0 as const, received: 13,
+      timestamp: 3, personnel: 5, personnelDetails: "5 sinh viên" };
+    const rows = campaignDashboardRows({
+      ok: true,
+      reports: [report, { ...report, received: 10, timestamp: 1 },
+        { ...report, dayOffset: -1, timestamp: 2, received: 0 }],
+      settings: [
+        { team: "Phường Quy Nhơn", target: 12, previousReceived: 9 },
+        { team: "Phường Quy Nhơn Đông", target: 0, previousReceived: 8 },
+      ],
+    });
+    expect(rows[0]).toMatchObject({ received: 13, previousReported: true, previousReceived: 0,
+      target: 12, personnel: 5, personnelDetails: "5 sinh viên" });
+    expect(rows[1]).toMatchObject({ received: null, previousReported: false, previousReceived: 8, target: 0 });
+  });
+
+  it("so sánh với ngày liền trước khi qua tháng và qua năm", () => {
+    expect(previousCampaignDay("2026-12-01")).toBe("2026-11-30");
+    expect(previousCampaignDay("2027-01-01")).toBe("2026-12-31");
   });
 });
