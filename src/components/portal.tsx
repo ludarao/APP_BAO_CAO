@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
+import Link from "next/link";
 import {
   BarChart3,
   LayoutDashboard,
@@ -18,6 +19,7 @@ import {
   Bell,
   ChevronRight,
   LockKeyhole,
+  MapPinned,
 } from "lucide-react";
 import { api, loadBootstrap, saveBootstrap, clearOffline } from "@/lib/client";
 import type { Bootstrap } from "@/lib/types";
@@ -210,6 +212,9 @@ export default function Portal() {
               {tab === id && <span className="nav-dot" />}
             </button>
           ))}
+          <Link href="/chien-dich" className="nav-item" style={{ textDecoration: "none" }}>
+            <MapPinned size={19} /> Chiến dịch 15 ngày đêm
+          </Link>
         </nav>
         <div className="sidebar-bottom">
           <div className="local-tip">

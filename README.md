@@ -68,6 +68,12 @@ Khi dùng Prisma qua Vercel Marketplace, integration có thể đưa URL direct 
 
 Không có thông tin project/credentials cloud được đưa sẵn vào mã nguồn. Chưa cấu hình các biến trên thì chưa phải bản đã triển khai cloud.
 
+## Báo cáo chiến dịch 15 ngày đêm
+
+- Mở `/chien-dich` để gửi báo cáo mà không cần tài khoản. Người gửi chọn ngày và tổ công tác, rồi tự thêm tên điểm và số thu nhận.
+- Google Sheet có hai tab **Báo cáo** và **Từng điểm**, liên kết bằng mã báo cáo. Mỗi lần gửi mới lưu một bản có giờ gửi riêng. Gửi lại cùng một yêu cầu sau lỗi mạng dùng lại mã cũ.
+- Để chạy trên máy chủ, đặt `CAMPAIGN_SHEETS_WEB_APP_URL` bằng URL `/exec` của Apps Script. Mã triển khai nằm trong `scripts/campaign-sheets.gs`, cần mã bảng đích và dịch vụ Google Sheets v4. Triển khai chạy dưới tên chủ sở hữu, với quyền gọi ứng dụng web **Bất kỳ ai** để nhận dữ liệu. Giữ Google Sheet ở chế độ riêng tư.
+
 ## Nghiệp vụ quan trọng
 
 - Thời gian hiển thị theo Việt Nam, lưu UTC. Hạn riêng có ưu tiên hơn hạn chung. Sửa hạn chung giữ nguyên hạn riêng.
