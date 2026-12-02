@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CalendarDays, CheckCircle2, MapPin, Send, Users } from "lucide-react";
+import { z } from "zod";
 import { api } from "@/lib/client";
 import { campaignInput, campaignTeams, MAX_COUNT, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
 import styles from "./campaign.module.css";
@@ -18,25 +19,57 @@ const personnelGroups = [
   "SV Đại học Quy Nhơn",
   "Đoàn viên, hội viên tổ dân phố",
 ];
-const emptyPersonnel = () => personnelGroups.map(() => "0");
+const preferencesKey = "campaign-report-preferences-v1";
+const preferences = z.object({
+  team: z.enum(["", "other", ...campaignTeams]).catch(""),
+  other: z.string().max(120).catch(""),
+  reporter: z.string().max(MAX_REPORTER).catch(""),
+  personnelCounts: z.array(z.string().refine((value) => {
+    const count = Number(value);
+    return Number.isInteger(count) && count >= 0 && count <= MAX_COUNT;
+  }).catch("0")).length(personnelGroups.length).catch(() => personnelGroups.map(() => "0")),
+});
+type Preferences = z.infer<typeof preferences>;
+const defaultPreferences = preferences.parse({});
 
 export default function Campaign() {
   const [day, setDay] = useState("");
-  const [team, setTeam] = useState("");
-  const [other, setOther] = useState("");
   const [received, setReceived] = useState("");
-  const [personnelCounts, setPersonnelCounts] = useState(emptyPersonnel);
-  const [reporter, setReporter] = useState("");
+  const [profile, setProfile] = useState<Preferences | null>(null);
+  const { team, other, reporter, personnelCounts } = profile ?? defaultPreferences;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const attempt = useRef<{ fingerprint: string; id: string } | null>(null);
-  useEffect(() => setDay(vietnamDay()), []);
+  useEffect(() => {
+    setDay(vietnamDay());
+    try {
+      const stored = JSON.parse(localStorage.getItem(preferencesKey) ?? "{}");
+      setProfile(preferences.safeParse(stored).data ?? defaultPreferences);
+    } catch {
+      setProfile(defaultPreferences);
+    }
+  }, []);
+  useEffect(() => {
+    if (!profile) return;
+    try {
+      localStorage.setItem(preferencesKey, JSON.stringify(profile));
+    } catch {
+      // People can still report when browser storage is unavailable.
+    }
+  }, [profile]);
 
   const personnel = personnelCounts.reduce((sum, count) => sum + Number(count), 0);
 
+  function updateProfile(updates: Partial<Preferences>) {
+    setProfile((current) => ({ ...current ?? defaultPreferences, ...updates }));
+  }
+
   function updatePersonnel(index: number, value: string) {
-    setPersonnelCounts((counts) => counts.map((count, i) => i === index ? value : count));
+    setProfile((current) => {
+      const previous = current ?? defaultPreferences;
+      return { ...previous, personnelCounts: previous.personnelCounts.map((count, i) => i === index ? value : count) };
+    });
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -80,8 +113,6 @@ export default function Campaign() {
 
   function reset() {
     setReceived("");
-    setPersonnelCounts(emptyPersonnel());
-    setReporter("");
     setReceipt(null);
     attempt.current = null;
   }
@@ -114,7 +145,7 @@ export default function Campaign() {
                 </label>
                 <label>
                   <span><MapPin size={17} /> Tổ công tác</span>
-                  <select value={team} onChange={(event) => setTeam(event.target.value)} required>
+                  <select value={team} onChange={(event) => updateProfile({ team: preferences.shape.team.parse(event.target.value) })} required>
                     <option value="">Chọn địa bàn</option>
                     {campaignTeams.map((option) => <option key={option}>{option}</option>)}
                     <option value="other">Địa bàn khác</option>
@@ -123,14 +154,14 @@ export default function Campaign() {
                 {team === "other" && (
                   <label className={styles.other}>
                     Tên tổ hoặc địa bàn
-                    <input value={other} maxLength={120} onChange={(event) => setOther(event.target.value)} required />
+                    <input value={other} maxLength={120} onChange={(event) => updateProfile({ other: event.target.value })} required />
                   </label>
                 )}
                 <label className={styles.other}>
                   Người nhập
                   <input value={reporter} maxLength={MAX_REPORTER} aria-describedby="campaign-reporter-help"
                     placeholder="Ví dụ: Nguyễn Văn A, Công an phường Quy Nhơn"
-                    onChange={(event) => setReporter(event.target.value)} />
+                    onChange={(event) => updateProfile({ reporter: event.target.value })} />
                   <small id="campaign-reporter-help">Ghi họ và tên người nhập, đơn vị công tác.</small>
                 </label>
               </section>
