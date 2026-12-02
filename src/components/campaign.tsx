@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CalendarDays, CheckCircle2, MapPin, Plus, Send, Trash2, Users } from "lucide-react";
 import { api } from "@/lib/client";
-import { campaignInput, campaignTeams, MAX_COUNT, MAX_PERSONNEL_DETAILS, MAX_POINTS, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
+import { campaignInput, campaignTeams, MAX_COUNT, MAX_POINTS, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
 import styles from "./campaign.module.css";
 
 type Point = { id: number; name: string; received: string };
@@ -13,14 +13,22 @@ type Receipt = { id: string; received: number };
 const format = new Intl.NumberFormat("vi-VN");
 const numeric = (value: string) => value === "" ? null : Number(value);
 const blank = (id: number) => ({ id, name: "", received: "" });
+const personnelGroups = [
+  "Tổ tăng cường CA tỉnh",
+  "Đoàn viên, hội viên CA phường",
+  "ANTT cơ sở, tổ dân phố",
+  "SV Cao đẳng Y tế",
+  "SV Đại học Quy Nhơn",
+  "Đoàn viên, hội viên tổ dân phố",
+];
+const emptyPersonnel = () => personnelGroups.map(() => "0");
 
 export default function Campaign() {
   const [day, setDay] = useState("");
   const [team, setTeam] = useState("");
   const [other, setOther] = useState("");
   const [points, setPoints] = useState<Point[]>([blank(1)]);
-  const [personnel, setPersonnel] = useState("");
-  const [personnelDetails, setPersonnelDetails] = useState("");
+  const [personnelCounts, setPersonnelCounts] = useState(emptyPersonnel);
   const [reporter, setReporter] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -30,9 +38,14 @@ export default function Campaign() {
   useEffect(() => setDay(vietnamDay()), []);
 
   const received = points.reduce((sum, point) => sum + (Number(point.received) || 0), 0);
+  const personnel = personnelCounts.reduce((sum, count) => sum + Number(count), 0);
 
   function updatePoint(id: number, field: "name" | "received", value: string) {
     setPoints((list) => list.map((point) => point.id === id ? { ...point, [field]: value } : point));
+  }
+
+  function updatePersonnel(index: number, value: string) {
+    setPersonnelCounts((counts) => counts.map((count, i) => i === index ? value : count));
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -43,8 +56,8 @@ export default function Campaign() {
       day,
       team: team === "other" ? other : team,
       target: null,
-      personnel: numeric(personnel),
-      personnelDetails: personnelDetails.trim() || undefined,
+      personnel,
+      personnelDetails: personnelGroups.map((group, index) => `${group}: ${Number(personnelCounts[index])}`).join("\n"),
       reporter: reporter.trim() || undefined,
       points: points.map(({ name, received }) => ({ name, received: numeric(received) })),
     };
@@ -71,8 +84,7 @@ export default function Campaign() {
 
   function reset() {
     setPoints([blank(nextPoint.current++)]);
-    setPersonnel("");
-    setPersonnelDetails("");
+    setPersonnelCounts(emptyPersonnel());
     setReporter("");
     setReceipt(null);
     attempt.current = null;
@@ -168,28 +180,29 @@ export default function Campaign() {
                 <section className={styles.panel} aria-labelledby="campaign-totals">
                   <div className={styles.sectionTitle}>
                     <span className={styles.sectionIcon}><Users size={21} /></span>
-                    <div><h2 id="campaign-totals">Tổng của tổ</h2><p>Quân số có thể để trống.</p></div>
+                    <h2 id="campaign-totals">Tổng của tổ</h2>
                   </div>
                   <div className={styles.count} aria-live="polite">
                     <strong>{format.format(received)}</strong>
                     <span>Trường hợp thu nhận</span>
                   </div>
-                  <div className={styles.targets}>
-                    <label>Quân số tham gia
-                      <input type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
-                        value={personnel} placeholder="Chưa nhập" onChange={(event) => setPersonnel(event.target.value)} />
-                    </label>
-                    <label className={styles.personnelDetails}>
-                      Thành phần quân số
-                      <textarea rows={2} maxLength={MAX_PERSONNEL_DETAILS} value={personnelDetails}
-                        aria-describedby="campaign-personnel-help"
-                        placeholder="Ví dụ: 5 sinh viên, 2 thực tập sinh, 3 cán bộ Công an phường"
-                        onChange={(event) => setPersonnelDetails(event.target.value)} />
-                      <small id="campaign-personnel-help">
-                        Ghi cụ thể thành phần và số lượng từng nhóm, như sinh viên, thực tập sinh, cán bộ phường, Công an xã hoặc phường.
-                      </small>
-                    </label>
-                  </div>
+                  <fieldset className={styles.personnel}>
+                    <legend>Quân số tham gia</legend>
+                    {personnelGroups.map((group, index) => (
+                      <label key={group}>
+                        {group}
+                        <input type="number" inputMode="numeric" min={0} max={MAX_COUNT} step={1}
+                          value={personnelCounts[index]} placeholder="0"
+                          onFocus={(event) => event.currentTarget.select()}
+                          onBlur={(event) => { if (event.currentTarget.value === "") updatePersonnel(index, "0"); }}
+                          onChange={(event) => updatePersonnel(index, event.target.value)} />
+                      </label>
+                    ))}
+                    <div className={styles.personnelTotal}>
+                      <span>Tổng quân số</span>
+                      <output aria-label="Tổng quân số">{format.format(personnel)}</output>
+                    </div>
+                  </fieldset>
                 </section>
               </div>
               <div className={styles.submit}>
