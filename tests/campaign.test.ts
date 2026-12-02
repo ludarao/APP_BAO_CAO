@@ -11,6 +11,7 @@ const input = {
   target: 100,
   personnel: null,
   personnelDetails: " 5 sinh viên, 2 thực tập sinh ",
+  reporter: " Người nhập kiểm thử, Đơn vị mẫu ",
   points: [{ name: "Nhà văn hóa", received: 125 }, { name: "=Điểm 2", received: 0 }],
 };
 
@@ -67,6 +68,9 @@ describe("báo cáo chiến dịch", () => {
     ]);
     expect(reports.appendCells.rows[0].values[10]).toEqual({
       userEnteredValue: { stringValue: "5 sinh viên, 2 thực tập sinh" },
+    });
+    expect(reports.appendCells.rows[0].values[11]).toEqual({
+      userEnteredValue: { stringValue: "Người nhập kiểm thử, Đơn vị mẫu" },
     });
     search.mockReturnValue({ matchedDeveloperMetadata: [marker.createDeveloperMetadata] });
     expect(send(input)).toEqual({ ok: true, id: input.requestId });

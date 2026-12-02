@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { CalendarDays, CheckCircle2, MapPin, Plus, Send, Target, Trash2 } from "lucide-react";
 import { api } from "@/lib/client";
-import { campaignInput, campaignTeams, MAX_COUNT, MAX_PERSONNEL_DETAILS, MAX_POINTS, vietnamDay } from "@/lib/campaign";
+import { campaignInput, campaignTeams, MAX_COUNT, MAX_PERSONNEL_DETAILS, MAX_POINTS, MAX_REPORTER, vietnamDay } from "@/lib/campaign";
 import styles from "./campaign.module.css";
 
 type Point = { id: number; name: string; received: string };
@@ -23,6 +23,7 @@ export default function Campaign() {
   const [target, setTarget] = useState("");
   const [personnel, setPersonnel] = useState("");
   const [personnelDetails, setPersonnelDetails] = useState("");
+  const [reporter, setReporter] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -47,6 +48,7 @@ export default function Campaign() {
       target: goal,
       personnel: numeric(personnel),
       personnelDetails: personnelDetails.trim() || undefined,
+      reporter: reporter.trim() || undefined,
       points: points.map(({ name, received }) => ({ name, received: numeric(received) })),
     };
     const fingerprint = JSON.stringify(payload);
@@ -75,6 +77,7 @@ export default function Campaign() {
     setTarget("");
     setPersonnel("");
     setPersonnelDetails("");
+    setReporter("");
     setReceipt(null);
     attempt.current = null;
   }
@@ -119,6 +122,13 @@ export default function Campaign() {
                     <input value={other} maxLength={120} onChange={(event) => setOther(event.target.value)} required />
                   </label>
                 )}
+                <label className={styles.other}>
+                  Người nhập
+                  <input value={reporter} maxLength={MAX_REPORTER} aria-describedby="campaign-reporter-help"
+                    placeholder="Ví dụ: Nguyễn Văn A, Công an phường Quy Nhơn"
+                    onChange={(event) => setReporter(event.target.value)} />
+                  <small id="campaign-reporter-help">Ghi họ và tên người nhập, đơn vị công tác.</small>
+                </label>
               </section>
 
               <div className={styles.grid}>

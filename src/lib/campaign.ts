@@ -3,6 +3,7 @@ import { z } from "zod";
 export const MAX_POINTS = 200;
 export const MAX_COUNT = 2_147_483_647;
 export const MAX_PERSONNEL_DETAILS = 500;
+export const MAX_REPORTER = 240;
 export const campaignDay = z.iso.date("Ngày báo cáo không hợp lệ.");
 const count = z.number().int().min(0).max(MAX_COUNT);
 export const campaignTeams = [
@@ -21,6 +22,7 @@ export const campaignInput = z
     target: count.nullable(),
     personnel: count.nullable(),
     personnelDetails: z.string().trim().max(MAX_PERSONNEL_DETAILS).optional(),
+    reporter: z.string().trim().max(MAX_REPORTER).optional(),
     points: z.array(z.object({
       name: z.string().trim().min(1, "Hãy nhập tên từng điểm.").max(120),
       received: count,

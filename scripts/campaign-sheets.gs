@@ -28,6 +28,8 @@ function valid(input) {
       !(input.personnel === null || count(input.personnel)) ||
       (input.personnelDetails !== undefined &&
         (typeof input.personnelDetails !== 'string' || input.personnelDetails.trim().length > 500)) ||
+      (input.reporter !== undefined &&
+        (typeof input.reporter !== 'string' || input.reporter.trim().length > 240)) ||
       !Array.isArray(input.points) || input.points.length < 1 || input.points.length > 200 ||
       !input.points.every((point) => point && name(point.name) && count(point.received))) return false;
   const date = new Date(input.day + 'T00:00:00Z');
@@ -40,10 +42,12 @@ function store(input) {
   const id = input.requestId.toLowerCase();
   const metadataKey = 'campaign_' + id;
   const personnelDetails = (input.personnelDetails || '').trim();
+  const reporter = (input.reporter || '').trim();
   const canonical = {
     day: input.day, team: input.team.trim(), target: input.target, personnel: input.personnel,
     points: input.points.map(({ name, received }) => ({ name: name.trim(), received })),
     ...(personnelDetails ? { personnelDetails } : {}),
+    ...(reporter ? { reporter } : {}),
   };
   const fingerprint = Utilities.base64EncodeWebSafe(
     Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(canonical)),
@@ -78,6 +82,7 @@ function store(input) {
     cell(canonical.personnel),
     cell(id),
     cell(personnelDetails || null),
+    cell(reporter || null),
   ];
   const points = canonical.points.map(({ name, received }) =>
     [cell(day, 'DATE', 'dd/MM/yyyy'), cell(canonical.team), cell(name), cell(received), cell(id)],
