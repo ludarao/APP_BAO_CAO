@@ -832,8 +832,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
               <CalendarDays size={34} />
               <h3>Chưa có kỳ báo cáo</h3>
               <p>
-                Tạo kỳ tuần, tháng, quý, 6 tháng hoặc năm và giao cho các đơn
-                vị.
+                Tạo kỳ báo cáo tháng và giao cho các đơn vị.
               </p>
             </div>
           )}
@@ -1430,18 +1429,21 @@ function NewPeriod({
   done: (id: string) => Promise<void>;
 }) {
   const now = new Date();
+  // Mặc định là tháng trước: từ ngày 1 đến hết ngày cuối tháng.
+  const monthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const monthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59);
   const [busy, setBusy] = useState(false),
     [ids, setIds] = useState(units.filter((u) => u.active).map((u) => u.id));
   const [form, setForm] = useState({
-    title: "",
-    kind: "WEEK",
-    startAt: localValue(new Date(now.getTime() - 6 * 86400000)),
-    endAt: localValue(now),
+    title: `Báo cáo tháng ${monthStart.getMonth() + 1}/${monthStart.getFullYear()}`,
+    kind: "MONTH",
+    startAt: localValue(monthStart),
+    endAt: localValue(monthEnd),
     opensAt: localValue(now),
     dueAt: localValue(new Date(now.getTime() + 2 * 86400000)),
     closesAt: localValue(new Date(now.getTime() + 3 * 86400000)),
   });
-  const [repeat, setRepeat] = useState(1);
+  const repeat = 1;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!ids.length) return notify("Chọn ít nhất một đơn vị.");
@@ -1487,25 +1489,9 @@ function NewPeriod({
             <input
               required
               value={form.title}
-              placeholder="Ví dụ: Báo cáo tuần 44/2026"
+              placeholder="Ví dụ: Báo cáo tháng 12/2026"
               onChange={(e) => setForm({ ...form, title: e.target.value })}
             />
-          </label>
-          <label>
-            Loại kỳ
-            <select
-              value={form.kind}
-              onChange={(e) => {
-                setForm({ ...form, kind: e.target.value });
-                setRepeat(1);
-              }}
-            >
-              {Object.entries(kinds).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
           </label>
           {(
             [
@@ -1526,19 +1512,6 @@ function NewPeriod({
               />
             </label>
           ))}
-          {form.kind === "WEEK" && (
-            <label>
-              Tạo trước các tuần tiếp theo
-              <input
-                type="number"
-                min={1}
-                max={12}
-                value={repeat}
-                onChange={(e) => setRepeat(Number(e.target.value))}
-              />
-              <small>Từ 1–12 kỳ; mỗi kỳ tiếp theo dịch đủ 7 ngày.</small>
-            </label>
-          )}
         </div>
         <div className="section-title">
           <h3>Đơn vị được giao ({ids.length})</h3>

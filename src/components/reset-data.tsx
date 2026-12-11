@@ -70,7 +70,9 @@ export default function ResetData({
           ? "Thao tác này đã hoàn tất trước đó; không xóa lại dữ liệu."
           : mode === "ALL"
             ? "Đã xóa dữ liệu và đơn vị. Tài khoản admin và lịch mặc định được giữ lại."
-            : "Đã xóa dữ liệu báo cáo. Các đơn vị cần đăng nhập lại để nhập mới.",
+            : mode === "PERIODS"
+              ? `Đã xóa ${result.deleted.periods} kỳ báo cáo và tắt tự tạo kỳ. Vào Kỳ báo cáo để tạo hoặc bật lại lịch.`
+              : "Đã xóa dữ liệu báo cáo. Các đơn vị cần đăng nhập lại để nhập mới.",
       );
     } catch (e) {
       setError((e as Error).message);
@@ -119,6 +121,13 @@ export default function ResetData({
               Hiện có <strong>{counts.reports}</strong> báo cáo,{" "}
               <strong>{counts.revisions}</strong> lần gửi và{" "}
               <strong>{counts.contacts}</strong> người nhập đã lưu.
+              {mode === "PERIODS" && (
+                <>
+                  {" "}
+                  Đồng thời xóa <strong>{counts.periods}</strong> kỳ báo cáo và
+                  toàn bộ phân công của các kỳ đó.
+                </>
+              )}
               {mode === "ALL" && (
                 <>
                   {" "}

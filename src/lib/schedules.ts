@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { FORM_VERSION, fields, formatDay } from "./forms";
+import { FORM_VERSION, REPORT_KIND, fields, formatDay } from "./forms";
 import { plannedPeriods, type ScheduleRule } from "./schedule-calendar";
 import { randomUUID } from "node:crypto";
 export async function syncSchedules(
@@ -11,7 +11,7 @@ export async function syncSchedules(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(701029)`;
       const [rules, existing] = await Promise.all([
-        tx.reportingSchedule.findMany(),
+        tx.reportingSchedule.findMany({ where: { kind: REPORT_KIND } }),
         tx.period.findMany({
           where: { startAt: { gte: new Date(now.getTime() - 400 * 86400000) } },
         }),
@@ -90,6 +90,7 @@ export async function syncSchedules(
         await tx.$executeRaw`INSERT INTO "Assignment" ("id", "unitId", "periodId")
         SELECT gen_random_uuid()::text, u."id", p."id" FROM "Unit" u CROSS JOIN "Period" p
         WHERE u."active" = true AND p."autoKey" IS NOT NULL AND p."dueAt" >= ${now}
+        AND p."kind" = ${REPORT_KIND}
         AND NOT EXISTS (SELECT 1 FROM "Assignment" a WHERE a."unitId" = u."id" AND a."periodId" = p."id")
         ON CONFLICT ("unitId", "periodId") DO NOTHING`;
       if (created || updated || upgraded.count)

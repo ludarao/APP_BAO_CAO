@@ -5,6 +5,12 @@ export const resetModes = {
     description:
       "Xóa số liệu, nhận xét, thông tin người nhập đã lưu và toàn bộ lịch sử gửi của tất cả kỳ. Giữ đơn vị, tài khoản, kỳ báo cáo và hạn nộp.",
   },
+  PERIODS: {
+    title: "Xóa các kỳ báo cáo",
+    phrase: "XOA KY BAO CAO",
+    description:
+      "Xóa mọi kỳ báo cáo hiện có (kể cả kỳ tuần, quý cũ), phân công và số liệu đã gửi trong các kỳ đó. Tắt tự tạo kỳ để hệ thống không tạo lại; bật lại trong Lịch báo cáo tháng tự động khi cần. Giữ đơn vị, tài khoản và người nhập đã lưu.",
+  },
   ALL: {
     title: "Xóa toàn bộ dữ liệu",
     phrase: "XOA TOAN BO",

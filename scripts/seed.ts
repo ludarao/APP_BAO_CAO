@@ -56,10 +56,10 @@ async function main() {
   }
   if (!(await db().period.count())) {
     const now = new Date();
-    for (const kind of ["WEEK", "MONTH", "QUARTER"] as const) {
+    for (const kind of ["MONTH"] as const) {
       const period = await db().period.create({
         data: {
-          title: `[MẪU] Báo cáo ${kind === "WEEK" ? "tuần" : kind === "MONTH" ? "tháng" : "quý"} chạy thử`,
+          title: "[MẪU] Báo cáo tháng chạy thử",
           kind,
           startAt: new Date(now.getTime() - 7 * 86400000),
           endAt: now,

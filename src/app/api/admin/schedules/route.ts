@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
-import { body, endpoint } from "@/lib/http";
+import { ApiError, body, endpoint } from "@/lib/http";
+import { REPORT_KIND } from "@/lib/forms";
 import { scheduleSchema } from "@/lib/schedule-calendar";
 import { syncSchedules } from "@/lib/schedules";
 export const maxDuration = 60;
@@ -10,7 +11,7 @@ export const GET = endpoint(async () => {
   await requireUser(true);
   return NextResponse.json({
     schedules: await db().reportingSchedule.findMany({
-      orderBy: { kind: "asc" },
+      where: { kind: REPORT_KIND },
     }),
   });
 });
@@ -22,6 +23,8 @@ export const POST = endpoint(async (req) => {
       applyToOpen: z.boolean().default(false),
     })
     .parse(await body(req));
+  if (schedule.kind !== REPORT_KIND)
+    throw new ApiError(400, "Chỉ dùng lịch báo cáo tháng.");
   await db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(701029)`;
     const old = await tx.reportingSchedule.findUnique({

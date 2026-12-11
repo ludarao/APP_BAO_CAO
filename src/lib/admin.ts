@@ -24,7 +24,7 @@ export const unitRowSchema = z.object({
 export const periodSchema = z
   .object({
     title: z.string().trim().min(3).max(150),
-    kind: z.enum(["WEEK", "MONTH", "QUARTER", "HALF_YEAR", "YEAR"]),
+    kind: z.literal("MONTH", { error: "Chỉ tạo được kỳ báo cáo tháng." }),
     startAt: z.iso.datetime(),
     endAt: z.iso.datetime(),
     opensAt: z.iso.datetime(),

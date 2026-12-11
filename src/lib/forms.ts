@@ -13,6 +13,8 @@ export const kinds = {
   YEAR: "Năm",
 };
 export type Kind = keyof typeof kinds;
+/** Ứng dụng chỉ dùng kỳ báo cáo tháng; các loại khác chỉ còn để đọc dữ liệu cũ. */
+export const REPORT_KIND = "MONTH" as const;
 
 export const vehicles = [
   { id: "oto", name: "Ô tô", short: "Ô tô", feeLabel: "Lệ phí xe ô tô (toàn trình và trực tiếp)" },
