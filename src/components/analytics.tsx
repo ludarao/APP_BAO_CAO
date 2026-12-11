@@ -5,9 +5,15 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpDown,
+  BadgeCheck,
   BarChart3,
   Building2,
+  CircleCheckBig,
+  FileStack,
+  Gavel,
+  Globe,
   RotateCw,
+  Wallet,
 } from "lucide-react";
 import { api } from "@/lib/client";
 import {
@@ -39,6 +45,7 @@ import {
   unitColumns,
   type ColumnId,
 } from "./unit-ranking";
+import { Donut, Gauge, KpiTile, RecordColumns } from "./admin-charts";
 type Metric = Field & {
   value: number | null;
   contributors: number;
@@ -245,71 +252,127 @@ export default function Analytics({
                 {drafts ? "Gồm cả bản gửi tạm" : "Chỉ bản đã nộp đủ"}
               </span>
             </div>
-            <div className="admin-kpis">
-              <div className="admin-kpi progress-kpi">
-                <span>Tiến độ nộp</span>
-                <strong>
-                  {result.stats.complete}
-                  <small>/{result.stats.assigned} nộp đủ</small>
-                </strong>
-                <div
-                  className="progress-split"
-                  role="img"
-                  aria-label={`${result.stats.complete} nộp đủ, ${result.stats.draft} gửi tạm, ${result.stats.empty} chưa gửi`}
-                >
-                  {[
-                    ["ok", result.stats.complete],
-                    ["draft", result.stats.draft],
-                    ["none", result.stats.empty],
-                  ].map(([k, n]) =>
-                    Number(n) ? (
-                      <i
-                        key={k}
-                        className={String(k)}
-                        style={{ flexGrow: Number(n) }}
-                      />
-                    ) : null,
-                  )}
+            <div className="kpi-tiles">
+              <KpiTile
+                icon={<CircleCheckBig size={18} />}
+                tone="green"
+                label="Đơn vị nộp đủ"
+                value={
+                  <>
+                    {result.stats.complete}
+                    <small>/{result.stats.assigned}</small>
+                  </>
+                }
+                sub={`${result.stats.draft} gửi tạm · ${result.stats.empty} chưa gửi`}
+              />
+              <KpiTile
+                icon={<FileStack size={18} />}
+                tone="blue"
+                label="Tổng hồ sơ"
+                value={formatNumber(overall.total)}
+                sub="ĐKM, sang tên, cấp đổi, thu hồi"
+              />
+              <KpiTile
+                icon={<Wallet size={18} />}
+                tone="orange"
+                label="Lệ phí"
+                value={formatMoneyShort(all[fieldKey("oto", "lephi")])}
+                title={`${formatNumber(all[fieldKey("oto", "lephi")])} đồng`}
+                sub="đồng · 4 loại xe"
+              />
+              <KpiTile
+                icon={<Globe size={18} />}
+                tone="aqua"
+                label="Tỷ lệ DVC"
+                value={formatRate(overall.dvcRate)}
+                sub={`${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp`}
+              />
+              <KpiTile
+                icon={<BadgeCheck size={18} />}
+                tone="violet"
+                label="Tỷ lệ VNeID"
+                value={formatRate(overall.vneidRate)}
+                sub={`${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`}
+              />
+              <KpiTile
+                icon={<Gavel size={18} />}
+                tone="red"
+                label="Xử phạt"
+                value={formatNumber(all[fieldKey("oto", "xp_th")])}
+                title={`${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`}
+                sub={`trường hợp · ${formatMoneyShort(all[fieldKey("oto", "xp_tien")])} đ`}
+              />
+            </div>
+            <div className="chart-row">
+              <section className="card chart-card">
+                <header>
+                  <h2>Tình trạng nộp báo cáo</h2>
+                  <p>{result.stats.assigned} đơn vị được giao trong kỳ</p>
+                </header>
+                <Donut
+                  caption="Tình trạng nộp báo cáo của các đơn vị"
+                  segments={[
+                    {
+                      label: "Đã nộp đủ",
+                      value: result.stats.complete,
+                      color: "#079455",
+                    },
+                    {
+                      label: "Gửi tạm",
+                      value: result.stats.draft,
+                      color: "#f79009",
+                    },
+                    {
+                      label: "Chưa gửi",
+                      value: result.stats.empty,
+                      color: "#98a2b3",
+                    },
+                  ]}
+                  center={
+                    <>
+                      <strong>
+                        {result.stats.assigned
+                          ? Math.round(
+                              (result.stats.complete / result.stats.assigned) *
+                                100,
+                            )
+                          : 0}
+                        %
+                      </strong>
+                      <span>đã nộp đủ</span>
+                    </>
+                  }
+                />
+              </section>
+              <section className="card chart-card">
+                <header>
+                  <h2>Tỷ lệ dịch vụ công &amp; VNeID</h2>
+                  <p>Tính trên tổng số liệu đã nộp</p>
+                </header>
+                <div className="gauges">
+                  <Gauge
+                    value={overall.dvcRate}
+                    label="Tỷ lệ DVC"
+                    sub={`${formatNumber(all[fieldKey("oto", "dvc")])} / ${formatNumber(overall.total)} hồ sơ`}
+                  />
+                  <Gauge
+                    value={overall.vneidRate}
+                    label="Tỷ lệ VNeID"
+                    sub={`${formatNumber(all[fieldKey("oto", "vneid")])} / ${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp DVC`}
+                  />
                 </div>
-                <small>
-                  {result.stats.draft} gửi tạm · {result.stats.empty} chưa gửi
-                </small>
-              </div>
-              {[
-                {
-                  label: "Tổng hồ sơ",
-                  value: formatNumber(overall.total),
-                  text: "ĐKM, sang tên, cấp đổi, thu hồi",
-                },
-                {
-                  label: "Lệ phí",
-                  value: formatMoneyShort(all[fieldKey("oto", "lephi")]),
-                  title: `${formatNumber(all[fieldKey("oto", "lephi")])} đồng`,
-                  text: "đồng · 4 loại xe",
-                },
-                {
-                  label: "Tỷ lệ DVC",
-                  value: formatRate(overall.dvcRate),
-                  text: `${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp`,
-                },
-                {
-                  label: "Tỷ lệ VNeID",
-                  value: formatRate(overall.vneidRate),
-                  text: `${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`,
-                },
-                {
-                  label: "Xử phạt",
-                  value: formatNumber(all[fieldKey("oto", "xp_th")]),
-                  title: `${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`,
-                  text: `trường hợp · ${formatMoneyShort(all[fieldKey("oto", "xp_tien")])} đ`,
-                },
-              ].map((c) => (
-                <div className="admin-kpi" key={c.label} title={c.title}>
-                  <span>{c.label}</span>
-                  <strong>{c.value}</strong>
-                  <small>{c.text}</small>
-                </div>
-              ))}
+              </section>
+              <section className="card chart-card wide">
+                <header>
+                  <h2>Cơ cấu hồ sơ theo loại xe</h2>
+                  <p>Tổng hồ sơ chia theo nghiệp vụ</p>
+                </header>
+                <RecordColumns
+                  totals={totals}
+                  vehicle={vehicle}
+                  onPick={setVehicle}
+                />
+              </section>
             </div>
             {!!result.excluded.length && (
               <div className="alert">
