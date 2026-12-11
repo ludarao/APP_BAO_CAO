@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hash } from "bcryptjs";
 import ExcelJS from "exceljs";
 import { db } from "../src/lib/db";
-import { applicableFields, timing } from "../src/lib/forms";
+import { applicableFields, FORM_VERSION, timing } from "../src/lib/forms";
 import { syncSchedules } from "../src/lib/schedules";
 
 const base = process.env.TEST_APP_URL || "http://localhost:3000";
@@ -281,20 +281,19 @@ async function main() {
     "Concurrent sync heals missing enrollment without duplicates",
   );
   const values = Object.fromEntries(
-    applicableFields("WEEK", { training: false, staffing: false }).map((f) => [
+    applicableFields().map((f) => [
       f.key,
       0,
     ]),
   );
-  values["23"] = 10;
+  values["moto_dkm"] = 10;
   const payload = {
     periodId: period.id,
-    formVersion: 1,
+    formVersion: FORM_VERSION,
     version: 0,
     idempotencyKey: randomUUID(),
     intent: "DRAFT",
     values: {},
-    optional: { training: false, staffing: false },
     notes: { highlights: "Test", difficulties: "", progress: "" },
     reporterName: "Người kiểm thử",
     reporterPhone: "0901234567",
@@ -312,7 +311,7 @@ async function main() {
     (
       await request("/api/reports", unitCookie, {
         ...payload,
-        values: { "23": -1 },
+        values: { "moto_dkm": -1 },
       })
     ).status === 400,
     "Reject negative values",
@@ -409,7 +408,7 @@ async function main() {
         intent: "DRAFT",
         version: 0,
         idempotencyKey: randomUUID(),
-        values: { ...values, "23": 3 },
+        values: { ...values, "moto_dkm": 3 },
       })
     ).status === 200,
     "Child draft accepted",
@@ -434,7 +433,7 @@ async function main() {
         ...finalPayload,
         version: 1,
         idempotencyKey: randomUUID(),
-        values: { ...values, "23": 3 },
+        values: { ...values, "moto_dkm": 3 },
       })
     ).status === 200,
     "Child unit submits separately",
@@ -469,7 +468,7 @@ async function main() {
     "Analytics contains all weekly indicators",
   );
   check(
-    allData.body.metrics.find((m: { key: string }) => m.key === "23").value ===
+    allData.body.metrics.find((m: { key: string }) => m.key === "moto_dkm").value ===
       10,
     "Analytics avoids parent-child double counting",
   );
@@ -478,7 +477,7 @@ async function main() {
     adminCookie,
   );
   check(
-    childData.body.metrics.find((m: { key: string }) => m.key === "23")
+    childData.body.metrics.find((m: { key: string }) => m.key === "moto_dkm")
       .value === 3,
     "Unit filter shows exact unit values",
   );

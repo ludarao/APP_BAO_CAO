@@ -6,7 +6,7 @@ import { Client } from "pg";
 import { hash as passwordHash } from "bcryptjs";
 import { db } from "../src/lib/db";
 import { hash } from "../src/lib/auth";
-import { applicableFields, fields } from "../src/lib/forms";
+import { applicableFields, fields, FORM_VERSION } from "../src/lib/forms";
 const original = new URL(process.env.DATABASE_URL!);
 assert.ok(
   ["127.0.0.1", "localhost"].includes(original.hostname),
@@ -134,17 +134,16 @@ async function main() {
     },
   });
   const values = Object.fromEntries(
-    applicableFields("WEEK", { training: null, staffing: null }).map((f) => [
+    applicableFields().map((f) => [
       f.key,
       0,
     ]),
   );
   const payload = {
     periodId: period.id,
-    formVersion: 1,
+    formVersion: FORM_VERSION,
     values,
     notes: { highlights: "", difficulties: "", progress: "" },
-    optional: { training: null, staffing: null },
     intent: "COMPLETE",
     version: 0,
     idempotencyKey: randomUUID(),

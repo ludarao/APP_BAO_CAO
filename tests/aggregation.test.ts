@@ -4,17 +4,15 @@ import {
   metricSummary,
   type DataSource,
 } from "../src/lib/aggregation";
-import { initialValues, inspectValues } from "../src/lib/forms";
-const optional = { training: false, staffing: false };
 const parent: DataSource = {
   unitId: "A",
   unit: { code: "A", parentCode: null, scope: "INCLUDES_CHILDREN" },
-  report: { status: "COMPLETE", values: { "23": 10 }, optional },
+  report: { status: "COMPLETE", values: { "moto_dkm": 10 } },
 };
 const child: DataSource = {
   unitId: "B",
   unit: { code: "B", parentCode: "C", scope: "DIRECT" },
-  report: { status: "COMPLETE", values: { "23": 3 }, optional },
+  report: { status: "COMPLETE", values: { "moto_dkm": 3 } },
 };
 const graph = [
   parent.unit,
@@ -22,11 +20,11 @@ const graph = [
   { code: "C", parentCode: "A", scope: "DIRECT" },
 ];
 it("không cộng trùng cả khi cấp trung gian không được giao kỳ", () => {
-  const summary = metricSummary("WEEK", [parent, child], graph);
-  expect(summary.metrics.find((f) => f.key === "23")?.value).toBe(10);
+  const summary = metricSummary([parent, child], graph);
+  expect(summary.metrics.find((f) => f.key === "moto_dkm")?.value).toBe(10);
   expect(summary.excluded).toEqual(["B"]);
   expect(
-    metricSummary("WEEK", [child], graph).metrics.find((f) => f.key === "23")
+    metricSummary([child], graph).metrics.find((f) => f.key === "moto_dkm")
       ?.value,
   ).toBe(3);
 });
@@ -48,33 +46,14 @@ it("phân biệt tổng 0 với chưa có số liệu và giữ mức thiếu ng
   };
   const zero = {
     ...parent,
-    report: { ...parent.report!, values: { "23": 0 } },
+    report: { ...parent.report!, values: { "moto_dkm": 0 } },
   };
-  const metrics = metricSummary("WEEK", [zero, empty], graph).metrics;
-  expect(metrics.find((f) => f.key === "23")).toMatchObject({
+  const metrics = metricSummary([zero, empty], graph).metrics;
+  expect(metrics.find((f) => f.key === "moto_dkm")).toMatchObject({
     value: 0,
     contributors: 1,
     expected: 2,
     missing: 1,
   });
-  expect(metrics.find((f) => f.key === "26")?.value).toBeNull();
-});
-it("mục tháng không phát sinh không bị coi là nhập thiếu", () => {
-  const metrics = metricSummary("MONTH", [parent], graph).metrics;
-  expect(metrics.find((f) => f.key === "09")).toMatchObject({
-    conditional: true,
-    expected: 0,
-    missing: 0,
-    value: null,
-  });
-});
-it("biểu mới có số 0, giữ số đã nhập và tạo 0 khi mở mục bổ sung", () => {
-  const week = initialValues("WEEK", optional, { "23": 12, "24": 0 });
-  expect(Object.keys(week)).toHaveLength(20);
-  expect(week["23"]).toBe(12);
-  expect(week["25_1"]).toBe(0);
-  expect(inspectValues("WEEK", week, optional).complete).toBe(true);
-  expect(
-    Object.keys(initialValues("MONTH", { training: true, staffing: true })),
-  ).toHaveLength(47);
+  expect(metrics.find((f) => f.key === "oto_lephi")?.value).toBeNull();
 });

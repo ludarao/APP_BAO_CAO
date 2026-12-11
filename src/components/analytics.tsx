@@ -5,23 +5,45 @@ import {
   BarChart3,
   Building2,
   RotateCw,
-  Search,
 } from "lucide-react";
 import { api } from "@/lib/client";
-import { formatDate, formatDay, groups, type fields } from "@/lib/forms";
+import {
+  derived,
+  fieldKey,
+  formatDate,
+  formatDay,
+  formatNumber,
+  formatRate,
+  vehicles,
+  type Field,
+  type MetricId,
+  type Values,
+  type VehicleId,
+} from "@/lib/forms";
 import type { Bootstrap } from "@/lib/types";
-type Metric = (typeof fields)[number] & {
+import {
+  ValuesMatrix,
+  VehicleIcon,
+  allVehicleValues,
+} from "./vehicle-report";
+type Metric = Field & {
   value: number | null;
   contributors: number;
   expected: number;
   missing: number;
-  conditional: boolean;
 };
 interface Summary {
   period: { id: string; title: string; startAt: string; endAt: string };
   units: { id: string; code: string; name: string }[];
   stats: { assigned: number; complete: number; draft: number; empty: number };
   metrics: Metric[];
+  rows: {
+    unitId: string;
+    code: string;
+    name: string;
+    status: string;
+    values: Values;
+  }[];
   sources: string[];
   excluded: string[];
   expectedSources: number;
@@ -38,6 +60,25 @@ interface Summary {
     };
   };
 }
+const unitColumns: {
+  id: MetricId | "total" | "dvcRate" | "vneidRate";
+  label: string;
+}[] = [
+  { id: "total", label: "Tổng HS" },
+  { id: "dkm", label: "ĐKM" },
+  { id: "sangten", label: "Sang tên" },
+  { id: "capdoi", label: "Cấp đổi/lại" },
+  { id: "thuhoi", label: "Thu hồi" },
+  { id: "toantrinh", label: "Toàn trình" },
+  { id: "sohoa", label: "Số hóa" },
+  { id: "lephi", label: "Lệ phí (đ)" },
+  { id: "dvc", label: "DVC" },
+  { id: "dvcRate", label: "Tỷ lệ DVC" },
+  { id: "vneid", label: "VNeID" },
+  { id: "vneidRate", label: "Tỷ lệ VNeID" },
+  { id: "xp_th", label: "XP · TH" },
+  { id: "xp_tien", label: "XP · Tiền (đ)" },
+];
 export default function Analytics({
   data,
   notify,
@@ -48,8 +89,7 @@ export default function Analytics({
   const [periodId, setPeriod] = useState(data.selectedId || "");
   const [unitId, setUnit] = useState(""),
     [drafts, setDrafts] = useState(false),
-    [search, setSearch] = useState(""),
-    [group, setGroup] = useState(""),
+    [vehicle, setVehicle] = useState<VehicleId | "all">("all"),
     [result, setResult] = useState<Summary | null>(null),
     [loading, setLoading] = useState(false),
     [revision, setRevision] = useState(0);
@@ -76,20 +116,28 @@ export default function Analytics({
       alive = false;
     };
   }, [periodId, unitId, drafts, revision, notify]);
-  const visible =
-    result?.metrics.filter(
-      (f) =>
-        (!group || f.group === Number(group)) &&
-        (!search ||
-          `${f.key} ${f.label}`
-            .toLocaleLowerCase("vi")
-            .includes(search.toLocaleLowerCase("vi"))),
-    ) || [];
-  const highlights = ["01", "23", "26", "31", "39", "45"]
-    .map((key) => result?.metrics.find((f) => f.key === key))
-    .filter((f): f is Metric => !!f);
-  const number = (v: number | null) =>
-    v == null ? "Chưa có số liệu" : v.toLocaleString("vi-VN");
+  const totals: Values = Object.fromEntries(
+    (result?.metrics || []).map((f) => [f.key, f.value]),
+  );
+  const all = allVehicleValues(totals);
+  const overall = derived(all, "oto");
+  const missingSources = Math.max(
+    0,
+    ...(result?.metrics || []).map((f) => f.missing),
+  );
+  const unitValue = (
+    values: Values,
+    v: VehicleId | "all",
+    id: (typeof unitColumns)[number]["id"],
+  ) => {
+    const source = v === "all" ? allVehicleValues(values) : values;
+    const vid = v === "all" ? "oto" : v;
+    const d = derived(source, vid);
+    if (id === "total") return formatNumber(d.total);
+    if (id === "dvcRate") return formatRate(d.dvcRate);
+    if (id === "vneidRate") return formatRate(d.vneidRate);
+    return formatNumber(source[fieldKey(vid, id)]);
+  };
   return (
     <>
       <div className="page-heading">
@@ -208,15 +256,38 @@ export default function Analytics({
                 </div>
               ))}
             </div>
-            <div className="indicator-highlights">
-              {highlights.map((f) => (
-                <article className="card indicator-card" key={f.key}>
-                  <span className="field-code">{f.code}</span>
-                  <h3>{f.label}</h3>
-                  <strong>{number(f.value)}</strong>
-                  <small>
-                    {f.unit} · {f.contributors}/{f.expected} nguồn có số liệu
-                  </small>
+            <div className="indicator-highlights five">
+              {[
+                {
+                  label: "Tổng hồ sơ",
+                  value: formatNumber(overall.total),
+                  text: "ĐKM + Sang tên + Cấp đổi, cấp lại + Thu hồi",
+                },
+                {
+                  label: "Lệ phí",
+                  value: formatNumber(all[fieldKey("oto", "lephi")]),
+                  text: "Đồng · 4 loại xe",
+                },
+                {
+                  label: "Tỷ lệ dịch vụ công",
+                  value: formatRate(overall.dvcRate),
+                  text: `${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp DVC`,
+                },
+                {
+                  label: "Tỷ lệ đánh giá VNeID",
+                  value: formatRate(overall.vneidRate),
+                  text: `${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`,
+                },
+                {
+                  label: "Xử phạt",
+                  value: formatNumber(all[fieldKey("oto", "xp_th")]),
+                  text: `Trường hợp · ${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`,
+                },
+              ].map((c) => (
+                <article className="card indicator-card" key={c.label}>
+                  <h3>{c.label}</h3>
+                  <strong>{c.value}</strong>
+                  <small>{c.text}</small>
                 </article>
               ))}
             </div>
@@ -261,14 +332,14 @@ export default function Analytics({
                       </p>
                     )}
                     <details>
-                      <summary>Nhận xét, hoạt động và kiến nghị</summary>
+                      <summary>Ghi chú và kiến nghị</summary>
                       {Object.entries(result.detail.report.notes || {}).map(
                         ([key, value]) => (
                           <p key={key}>
                             <strong>
                               {(
                                 {
-                                  highlights: "Hoạt động nổi bật",
+                                  highlights: "Giải trình số liệu",
                                   difficulties: "Khó khăn, kiến nghị",
                                   progress: "Tiến độ, đánh giá",
                                 } as Record<string, string>
@@ -289,97 +360,106 @@ export default function Analytics({
             <section className="card analytics-table">
               <div className="table-title">
                 <div>
-                  <h2>Đầy đủ chỉ tiêu báo cáo</h2>
+                  <h2>Tổng hợp theo loại xe</h2>
                   <p>
-                    {visible.length}/{result.metrics.length} chỉ tiêu · Cập nhật{" "}
-                    {formatDate(result.refreshedAt)}
+                    {result.sources.length} nguồn tính tổng
+                    {missingSources
+                      ? ` · còn ${missingSources} nguồn chưa có số liệu`
+                      : ""}{" "}
+                    · Cập nhật {formatDate(result.refreshedAt)}
                   </p>
                 </div>
               </div>
-              <div className="table-filters">
-                <div className="search-box">
-                  <Search size={16} />
-                  <input
-                    aria-label="Tìm chỉ tiêu"
-                    placeholder="Tìm mã hoặc nội dung chỉ tiêu…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                <select
-                  aria-label="Lọc nhóm chỉ tiêu"
-                  value={group}
-                  onChange={(e) => setGroup(e.target.value)}
-                >
-                  <option value="">Tất cả nhóm chỉ tiêu</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      Nhóm {g.id} · {g.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {groups
-                .filter((g) => visible.some((f) => f.group === g.id))
-                .map((g) => (
-                  <section className="metric-group" key={g.id}>
-                    <h3>
-                      Nhóm {g.id} · {g.name}
-                    </h3>
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>MÃ</th>
-                            <th>NỘI DUNG</th>
-                            <th>ĐƠN VỊ TÍNH</th>
-                            <th>{unitId ? "SỐ LIỆU" : "TỔNG SỐ"}</th>
-                            <th>NGUỒN SỐ LIỆU</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {visible
-                            .filter((f) => f.group === g.id)
-                            .map((f) => (
-                              <tr key={f.key}>
-                                <td>
-                                  <code>{f.key.replace("_", ".")}</code>
-                                </td>
-                                <td>
-                                  {f.label}
-                                  {f.conditional && (
-                                    <small>Chỉ khi có phát sinh/thay đổi</small>
-                                  )}
-                                </td>
-                                <td>{f.unit}</td>
-                                <td className="metric-value">
-                                  {number(f.value)}
-                                </td>
-                                <td>
-                                  <span
-                                    className={`badge ${f.missing ? "amber" : "neutral"}`}
-                                  >
-                                    {f.contributors}/{f.expected} nguồn
-                                  </span>
-                                  {!!f.missing && (
-                                    <small>Còn thiếu {f.missing} nguồn</small>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
-                ))}
-              {!visible.length && (
-                <div className="empty">Không có chỉ tiêu phù hợp bộ lọc.</div>
-              )}
-              <div className="table-footer">
-                Ô chưa có dữ liệu được giữ riêng với số 0. Không cộng số của các
-                kỳ thời gian khác nhau.
-              </div>
+              <ValuesMatrix values={totals} />
             </section>
+            {!unitId && (
+              <section className="card analytics-table">
+                <div className="table-title">
+                  <div>
+                    <h2>Chi tiết từng đơn vị</h2>
+                    <p>
+                      {result.rows.length} đơn vị có số liệu · bố cục giống
+                      file Excel tổng hợp
+                    </p>
+                  </div>
+                </div>
+                <div className="segmented vr-filter">
+                  <button
+                    className={vehicle === "all" ? "selected" : ""}
+                    onClick={() => setVehicle("all")}
+                  >
+                    Cộng 4 loại xe
+                  </button>
+                  {vehicles.map((v) => (
+                    <button
+                      key={v.id}
+                      className={vehicle === v.id ? "selected" : ""}
+                      onClick={() => setVehicle(v.id)}
+                    >
+                      <VehicleIcon id={v.id} size={14} /> {v.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="vr-matrix vr-unit-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Đơn vị</th>
+                        {unitColumns.map((c) => (
+                          <th key={c.id}>{c.label}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {result.rows.map((r) => (
+                        <tr key={r.unitId}>
+                          <td>
+                            <button
+                              className="link-button"
+                              onClick={() => setUnit(r.unitId)}
+                            >
+                              {r.name}
+                            </button>
+                            {r.status !== "COMPLETE" && (
+                              <small className="text-amber"> · gửi tạm</small>
+                            )}
+                          </td>
+                          {unitColumns.map((c) => (
+                            <td
+                              key={c.id}
+                              className={
+                                c.id === "total" || c.id.endsWith("Rate")
+                                  ? "derived-cell"
+                                  : ""
+                              }
+                            >
+                              {unitValue(r.values, vehicle, c.id)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                      {!!result.rows.length && (
+                        <tr className="derived">
+                          <td>Tổng cộng</td>
+                          {unitColumns.map((c) => (
+                            <td key={c.id}>
+                              {unitValue(totals, vehicle, c.id)}
+                            </td>
+                          ))}
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                {!result.rows.length && (
+                  <div className="empty">Chưa có đơn vị nộp số liệu.</div>
+                )}
+                <div className="table-footer">
+                  Tổng cộng loại trừ đơn vị con đã được cấp trên báo cáo gộp.
+                  Tổng hồ sơ và tỷ lệ được tính tự động.
+                </div>
+              </section>
+            )}
           </>
         )
       )}

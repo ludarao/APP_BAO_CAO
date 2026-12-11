@@ -1,4 +1,4 @@
-import type { Values, Optional, Kind } from "./forms";
+import type { Values, Kind } from "./forms";
 export interface Unit {
   id: string;
   code: string;
@@ -33,7 +33,6 @@ export interface Report {
   version: number;
   status: string;
   values: Values;
-  optional: Optional;
   notes: { highlights: string; difficulties: string; progress: string };
   completed: number;
   required: number;

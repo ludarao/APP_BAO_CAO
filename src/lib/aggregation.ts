@@ -1,4 +1,4 @@
-import { applicableFields, fields, type Optional, type Values } from "./forms";
+import { fields, type Values } from "./forms";
 export type GraphUnit = {
   code: string;
   parentCode: string | null;
@@ -7,7 +7,7 @@ export type GraphUnit = {
 export type DataSource = {
   unitId: string;
   unit: GraphUnit;
-  report: { status: string; values: unknown; optional: unknown } | null;
+  report: { status: string; values: unknown } | null;
 };
 export function aggregateScope<T extends DataSource>(
   sources: T[],
@@ -40,7 +40,6 @@ export function aggregateScope<T extends DataSource>(
   };
 }
 export function metricSummary<T extends DataSource>(
-  kind: string,
   sources: T[],
   graph: GraphUnit[],
   includeDrafts = false,
@@ -50,36 +49,18 @@ export function metricSummary<T extends DataSource>(
     graph,
     includeDrafts,
   );
-  const metrics = fields
-    .filter((f) => kind !== "WEEK" || f.weekly)
-    .map((f) => {
-      const conditional = kind === "MONTH" && !f.monthly;
-      const expected = conditional
-        ? scope.filter(
-            (a) =>
-              a.report &&
-              applicableFields(kind, a.report.optional as Optional).some(
-                (field) => field.key === f.key,
-              ),
-          ).length
-        : scope.length;
-      const values = selected
-        .filter((a) =>
-          applicableFields(kind, a.report!.optional as Optional).some(
-            (field) => field.key === f.key,
-          ),
-        )
-        .map((a) => (a.report!.values as Values)[f.key])
-        .filter((v): v is number => typeof v === "number");
-      return {
-        ...f,
-        value: values.length ? values.reduce((s, v) => s + v, 0) : null,
-        contributors: values.length,
-        expected,
-        missing: Math.max(0, expected - values.length),
-        conditional,
-      };
-    });
+  const metrics = fields.map((f) => {
+    const values = selected
+      .map((a) => (a.report!.values as Values)[f.key])
+      .filter((v): v is number => typeof v === "number");
+    return {
+      ...f,
+      value: values.length ? values.reduce((s, v) => s + v, 0) : null,
+      contributors: values.length,
+      expected: scope.length,
+      missing: Math.max(0, scope.length - values.length),
+    };
+  });
   return {
     metrics,
     sources: selected.map((a) => a.unitId),

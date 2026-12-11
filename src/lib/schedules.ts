@@ -78,19 +78,34 @@ export async function syncSchedules(
           })),
         });
       }
+      // Kỳ cũ chưa có báo cáo nào được chuyển sang biểu hiện hành để đơn vị nhập được.
+      const upgraded = await tx.period.updateMany({
+        where: {
+          formVersion: { lt: FORM_VERSION },
+          assignments: { none: { report: { isNot: null } } },
+        },
+        data: { formVersion: FORM_VERSION, formSnapshot: fields },
+      });
       const enrolled =
         await tx.$executeRaw`INSERT INTO "Assignment" ("id", "unitId", "periodId")
         SELECT gen_random_uuid()::text, u."id", p."id" FROM "Unit" u CROSS JOIN "Period" p
         WHERE u."active" = true AND p."autoKey" IS NOT NULL AND p."dueAt" >= ${now}
         AND NOT EXISTS (SELECT 1 FROM "Assignment" a WHERE a."unitId" = u."id" AND a."periodId" = p."id")
         ON CONFLICT ("unitId", "periodId") DO NOTHING`;
-      if (created || updated)
+      if (created || updated || upgraded.count)
         await tx.audit.create({
           data: {
             actorId,
             action: "SYNC_SCHEDULES",
             target: "automatic",
-            detail: { created, updated, skipped, enrolled, updateOpen },
+            detail: {
+              created,
+              updated,
+              skipped,
+              enrolled,
+              updateOpen,
+              upgraded: upgraded.count,
+            },
           },
         });
       return { created, updated, skipped, enrolled };

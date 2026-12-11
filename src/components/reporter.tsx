@@ -13,32 +13,43 @@ import {
   Save,
   Send,
   AlertCircle,
+  AlertTriangle,
   History,
   RotateCw,
+  Table2,
 } from "lucide-react";
 import {
-  applicableFields,
   canonicalValues,
+  derived,
   draftImportSchema,
+  fieldKey,
   fields,
   FORM_VERSION,
   formatDate,
   formatDay,
-  groups,
+  formatNumber,
   inspectValues,
   initialValues,
   kinds,
   reportSchema,
-  type Optional,
+  sections,
+  vehicles,
   type Values,
+  type VehicleId,
 } from "@/lib/forms";
+import {
+  NumberInput,
+  RateBar,
+  ValuesMatrix,
+  VehicleIcon,
+  moneyWords,
+} from "./vehicle-report";
 import { api, downloadJson, loadDraft, saveDraft } from "@/lib/client";
 import { withRetry } from "@/lib/retry";
 import type { Assignment, Bootstrap } from "@/lib/types";
 import { Modal } from "./portal";
 type Draft = {
   values: Values;
-  optional: Optional;
   notes: { highlights: string; difficulties: string; progress: string };
   reporterName: string;
   reporterPhone: string;
@@ -244,16 +255,12 @@ function Entry({
   const key = `${data.me.id}:${a.unitId}:${p.id}:v${FORM_VERSION}`;
   function initial(): Draft {
     return {
-      values: initialValues(
-        p.kind,
-        a.report?.optional || { training: null, staffing: null },
-        a.report?.values || {},
-      ),
-      optional: a.report?.optional || { training: null, staffing: null },
-      notes: a.report?.notes || {
+      values: initialValues(a.report?.values || {}),
+      notes: {
         highlights: "",
         difficulties: "",
         progress: "",
+        ...a.report?.notes,
       },
       reporterName: a.report?.reporterName || "",
       reporterPhone: a.report?.reporterPhone || "",
@@ -266,7 +273,7 @@ function Entry({
   const [draft, setDraft] = useState<Draft>(initial),
     [ready, setReady] = useState(false),
     [saving, setSaving] = useState(""),
-    [group, setGroup] = useState(0),
+    [vehicle, setVehicle] = useState<VehicleId>("oto"),
     [review, setReview] = useState(false),
     [busy, setBusy] = useState(false),
     [receipt, setReceipt] = useState<{
@@ -279,7 +286,8 @@ function Entry({
     [history, setHistory] = useState<Record<string, unknown>[]>([]),
     [conflict, setConflict] = useState(false);
   const latest = useRef(draft),
-    importer = useRef<HTMLInputElement>(null);
+    importer = useRef<HTMLInputElement>(null),
+    focusNext = useRef<VehicleId | null>(null);
   useEffect(() => {
     let alive = true;
     loadDraft<Draft>(key)
@@ -291,10 +299,7 @@ function Entry({
           saved.unitId === a.unitId &&
           saved.periodId === p.id
         ) {
-          setDraft({
-            ...saved,
-            values: initialValues(p.kind, saved.optional, saved.values),
-          });
+          setDraft({ ...saved, values: initialValues(saved.values) });
           if (saved.version !== (a.report?.version || 0)) setConflict(true);
         }
         setReady(true);
@@ -340,32 +345,57 @@ function Entry({
       void saveDraft(key, latest.current);
     };
   }, [key, saving]);
-  const applicable = applicableFields(p.kind, draft.optional),
-    visibleGroups = groups.filter((g) =>
-      applicable.some((f) => f.group === g.id),
-    );
-  const currentGroup = visibleGroups[Math.min(group, visibleGroups.length - 1)];
-  const check = inspectValues(
-    p.kind,
-    canonicalValues(p.kind, draft.values, draft.optional),
-    draft.optional,
-  );
+  useEffect(() => {
+    // Sau khi Enter ở ô cuối chuyển sang loại xe kế tiếp, đặt con trỏ vào ô đầu.
+    if (focusNext.current === vehicle) {
+      focusNext.current = null;
+      const first = document.querySelector<HTMLInputElement>(
+        ".vr-sections [data-entry-input]",
+      );
+      first?.focus();
+      first?.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }, [vehicle]);
+  const check = inspectValues(canonicalValues(draft.values));
+  const current = vehicles.find((v) => v.id === vehicle)!;
+  const vehicleIndex = vehicles.findIndex((v) => v.id === vehicle);
+  const d = derived(draft.values, vehicle);
   const change = (patch: Partial<Draft>) => {
+    setDraft((d) => ({ ...d, ...patch, pending: undefined }));
+    setReceipt(null);
+  };
+  const setValue = (k: string, value: number | null) => {
+    setReceipt(null);
     setDraft((d) => ({
       ...d,
-      ...patch,
-      ...(patch.optional
-        ? {
-            values: initialValues(
-              p.kind,
-              patch.optional,
-              patch.values || d.values,
-            ),
-          }
-        : {}),
+      values: { ...d.values, [k]: value },
       pending: undefined,
     }));
-    setReceipt(null);
+  };
+  const onEnter = (input: HTMLInputElement) => {
+    const inputs = Array.from(
+      document.querySelectorAll<HTMLInputElement>(
+        ".vr-sections [data-entry-input]",
+      ),
+    );
+    const next = inputs[inputs.indexOf(input) + 1];
+    if (next) {
+      next.focus();
+      next.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    else if (vehicleIndex < vehicles.length - 1) {
+      focusNext.current = vehicles[vehicleIndex + 1].id;
+      setVehicle(vehicles[vehicleIndex + 1].id);
+    } else input.blur();
+  };
+  const vehicleStatus = (id: VehicleId) => {
+    const keys = fields.filter((f) => f.vehicle === id).map((f) => f.key);
+    return {
+      missing: keys.filter((k) => draft.values[k] == null).length,
+      errors: keys.filter((k) => check.errors[k]).length,
+      warnings: keys.filter((k) => check.warnings[k]).length,
+      total: derived(draft.values, id).total,
+    };
   };
   async function importDraft(file?: File) {
     if (!file) return;
@@ -381,7 +411,7 @@ function Entry({
       const parsed = draftImportSchema.parse(value);
       change({
         ...parsed,
-        values: initialValues(p.kind, parsed.optional, parsed.values),
+        values: initialValues(parsed.values),
         unitId: a.unitId,
         pending: undefined,
       });
@@ -399,8 +429,7 @@ function Entry({
         formVersion: FORM_VERSION,
         version: draft.version,
         intent,
-        values: canonicalValues(p.kind, draft.values, draft.optional),
-        optional: draft.optional,
+        values: canonicalValues(draft.values),
         notes: draft.notes,
         reporterName: draft.reporterName,
         reporterPhone: draft.reporterPhone,
@@ -456,14 +485,11 @@ function Entry({
       if (server) {
         const next = {
           ...initial(),
-          ...{
-            values: initialValues(p.kind, server.optional, server.values),
-            optional: server.optional,
-            notes: server.notes,
-            reporterName: server.reporterName,
-            reporterPhone: server.reporterPhone,
-            version: server.version,
-          },
+          values: initialValues(server.values),
+          notes: { ...initial().notes, ...server.notes },
+          reporterName: server.reporterName,
+          reporterPhone: server.reporterPhone,
+          version: server.version,
         };
         await saveDraft(key, next);
         setDraft(next);
@@ -489,6 +515,39 @@ function Entry({
     }
   }
   if (!ready) return <div className="empty">Đang khôi phục bản nháp…</div>;
+  const warningCount = Object.keys(check.warnings).length;
+  const sectionFields = (section: string) =>
+    fields.filter((f) => f.vehicle === vehicle && f.section === section);
+  const tile = (metric: Parameters<typeof fieldKey>[1], wide = false) => {
+    const f = fields.find((x) => x.key === fieldKey(vehicle, metric))!;
+    const message = check.errors[f.key] || check.warnings[f.key];
+    return (
+      <div className={`vr-tile ${wide ? "wide" : ""}`} key={f.key}>
+        <label htmlFor={`f-${f.key}`}>{f.label}</label>
+        {f.hint && <small>{f.hint}</small>}
+        <NumberInput
+          field={f}
+          value={draft.values[f.key]}
+          invalid={!!check.errors[f.key]}
+          onChange={(v) => setValue(f.key, v)}
+          onEnter={onEnter}
+        />
+        {f.money && (
+          <span className="vr-money-words">
+            {moneyWords(draft.values[f.key])}
+          </span>
+        )}
+        {message && (
+          <span
+            className={`vr-message ${check.errors[f.key] ? "error" : "warn"}`}
+          >
+            <AlertTriangle size={12} />
+            {message}
+          </span>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       <button
@@ -504,12 +563,15 @@ function Entry({
       </button>
       <div className="page-heading">
         <div>
-          <div className="eyebrow">BÁO CÁO {kinds[p.kind].toUpperCase()}</div>
+          <div className="eyebrow">
+            BÁO CÁO {kinds[p.kind].toUpperCase()} · ĐĂNG KÝ XE
+          </div>
           <h1>{p.title}</h1>
           <p>
             {data.me.unit?.name}{" "}
             <span className="muted">
-              · Hạn nộp {formatDate(a.dueAt || p.dueAt)}
+              · Số liệu {formatDay(p.startAt)} — {formatDay(p.endAt)} · Hạn nộp{" "}
+              {formatDate(a.dueAt || p.dueAt)}
             </span>
           </p>
         </div>
@@ -565,249 +627,182 @@ function Entry({
           </div>
         </div>
       )}
-      <div className="entry-layout">
-        <aside className="entry-navigation card">
-          <div className="entry-progress">
-            <span>TIẾN ĐỘ NHẬP LIỆU</span>
-            <strong>
-              {check.completed}
-              <small> / {check.required} ô</small>
-            </strong>
-            <div className="progress-track">
+      <nav className="vr-tabs" aria-label="Chọn loại xe">
+        {vehicles.map((v, i) => {
+          const st = vehicleStatus(v.id);
+          return (
+            <button
+              key={v.id}
+              className={`vr-tab ${vehicle === v.id ? "active" : ""}`}
+              onClick={() => setVehicle(v.id)}
+              aria-current={vehicle === v.id ? "page" : undefined}
+            >
+              <span className="vr-tab-icon">
+                <VehicleIcon id={v.id} size={20} />
+              </span>
+              <span className="vr-tab-text">
+                <small>Bước {i + 1}</small>
+                <strong>{v.name}</strong>
+                <em>{formatNumber(st.total)} hồ sơ</em>
+              </span>
               <span
-                style={{
-                  width: `${(check.completed / check.required) * 100}%`,
-                }}
-              />
-            </div>
-          </div>
-          {visibleGroups.map((g, i) => {
-            const fs = applicable.filter((f) => f.group === g.id);
-            const done = fs.filter((f) => draft.values[f.key] != null).length;
-            return (
-              <button
-                className={`group-button ${group === i ? "active" : ""}`}
-                key={g.id}
-                onClick={() => setGroup(i)}
+                className={`vr-tab-state ${st.errors ? "error" : st.warnings ? "warn" : st.missing ? "" : "done"}`}
+                title={
+                  st.errors
+                    ? "Có số liệu cần sửa"
+                    : st.warnings
+                      ? "Có số liệu cần kiểm tra"
+                      : st.missing
+                        ? `Còn ${st.missing} ô trống`
+                        : "Đã nhập đủ"
+                }
               >
-                <span
-                  className={`group-number ${done === fs.length ? "done" : ""}`}
-                >
-                  {done === fs.length ? <Check size={14} /> : g.id}
-                </span>
-                <span>
-                  {g.name}
-                  <small>
-                    {done}/{fs.length} ô số liệu
-                  </small>
-                </span>
-              </button>
-            );
-          })}
-          <div className="entry-save">
-            <Save size={15} />
-            {saving}
-          </div>
-        </aside>
-        <section className="entry-content">
-          {p.kind === "MONTH" && (
-            <div className="card optional-card">
-              <h3>Nội dung bổ sung trong tháng</h3>
+                {st.errors || st.warnings ? (
+                  <AlertTriangle size={13} />
+                ) : st.missing ? (
+                  st.missing
+                ) : (
+                  <Check size={13} />
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+      <div className="vr-layout">
+        <section className="vr-main">
+          <div className="vr-vehicle-head">
+            <div>
+              <h2>
+                <VehicleIcon id={vehicle} size={22} />
+                {current.name}
+              </h2>
               <p>
-                Chọn rõ có phát sinh hoặc thay đổi để mở phần nhập tương ứng.
+                Nhập số phát sinh trong kỳ. Ô trống được hiểu là chưa nhập; bấm
+                Enter để chuyển sang ô tiếp theo.
               </p>
-              {(
-                [
-                  {
-                    key: "training",
-                    label: "Nhóm tập huấn, hội thi và hoạt động có phát sinh?",
-                  },
-                  {
-                    key: "staffing",
-                    label: "Số cán bộ kiểm tra bán chuyên trách có thay đổi?",
-                  },
-                ] as const
-              ).map((item) => (
-                <div className="optional-row" key={item.key}>
-                  <span>{item.label}</span>
-                  <div className="segmented">
-                    <button
-                      className={
-                        draft.optional[item.key] === true ? "selected" : ""
-                      }
-                      onClick={() =>
-                        change({
-                          optional: { ...draft.optional, [item.key]: true },
-                        })
-                      }
-                    >
-                      Có
-                    </button>
-                    <button
-                      className={
-                        draft.optional[item.key] === false ? "selected" : ""
-                      }
-                      onClick={() => {
-                        const optional = {
-                          ...draft.optional,
-                          [item.key]: false,
-                        };
-                        change({
-                          optional,
-                          values: canonicalValues(
-                            p.kind,
-                            draft.values,
-                            optional,
-                          ),
-                        });
-                      }}
-                    >
-                      Không
-                    </button>
-                  </div>
+            </div>
+          </div>
+          <div className="vr-sections">
+            <article className="card vr-section">
+              <header>
+                <span className="vr-step">1</span>
+                <div>
+                  <h3>{sections[0].name}</h3>
+                  <p>{sections[0].description}</p>
                 </div>
-              ))}
-            </div>
-          )}
-          <div className="card field-card">
-            <div className="field-card-heading">
-              <div>
-                <div className="eyebrow">NHÓM {currentGroup.id}</div>
-                <h2>{currentGroup.name}</h2>
-                <p>{currentGroup.description}</p>
+              </header>
+              <div className="vr-grid four">
+                {sectionFields("records").map((f) => tile(f.metric))}
               </div>
-              <button
-                className="button secondary small"
-                onClick={() => {
-                  const zero = Object.fromEntries(
-                    applicable
-                      .filter(
-                        (f) =>
-                          f.group === currentGroup.id &&
-                          f.aggregation === "sum" &&
-                          draft.values[f.key] == null,
-                      )
-                      .map((f) => [f.key, 0]),
-                  );
-                  change({ values: { ...draft.values, ...zero } });
-                }}
-              >
-                Không phát sinh ở các ô đếm
-              </button>
-            </div>
-            <div className="field-table-heading">
-              <span>CHỈ TIÊU BÁO CÁO</span>
-              <span>SỐ LIỆU</span>
-            </div>
-            {applicable
-              .filter((f) => f.group === currentGroup.id)
-              .map((f) => (
-                <div
-                  className={`field-row ${check.errors[f.key] ? "invalid" : ""}`}
-                  key={f.key}
-                >
-                  <div>
-                    <label htmlFor={`f-${f.key}`}>
-                      <span className="field-code">
-                        {f.key.replace("_", ".")}
-                      </span>
-                      {f.label}
-                    </label>
-                    <small>
-                      {f.unit}
-                      {f.aggregation === "snapshot"
-                        ? " · Số tại thời điểm báo cáo"
-                        : ""}
-                      {f.key === "25_3"
-                        ? " · Nhập tổng đã loại người trùng giữa hai loại"
-                        : ""}
-                    </small>
-                    {check.errors[f.key] && (
-                      <span className="field-error">{check.errors[f.key]}</span>
-                    )}
-                  </div>
-                  <input
-                    id={`f-${f.key}`}
-                    type="number"
-                    inputMode="numeric"
-                    min="0"
-                    max="100000000"
-                    step="1"
-                    placeholder="0"
-                    value={draft.values[f.key] ?? ""}
-                    onChange={(e) =>
-                      change({
-                        values: {
-                          ...draft.values,
-                          [f.key]:
-                            e.target.value === ""
-                              ? null
-                              : Number(e.target.value),
-                        },
-                      })
-                    }
-                    onFocus={(e) => e.currentTarget.select()}
-                    onBlur={() => {
-                      if (draft.values[f.key] == null)
-                        change({ values: { ...draft.values, [f.key]: 0 } });
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        const inputs = Array.from(
-                          document.querySelectorAll<HTMLInputElement>(
-                            ".field-row input",
-                          ),
-                        );
-                        inputs[inputs.indexOf(e.currentTarget) + 1]?.focus();
-                      }
-                    }}
+              <div className="vr-total">
+                <span>
+                  Tổng hồ sơ <small>= ĐKM + Sang tên + Cấp đổi, cấp lại + Thu hồi</small>
+                </span>
+                <strong>{formatNumber(d.total)}</strong>
+              </div>
+            </article>
+            <article className="card vr-section">
+              <header>
+                <span className="vr-step">2</span>
+                <div>
+                  <h3>{sections[1].name}</h3>
+                  <p>{sections[1].description}</p>
+                </div>
+              </header>
+              <div className="vr-grid two">
+                {tile("toantrinh")}
+                {tile("sohoa")}
+              </div>
+            </article>
+            <article className="card vr-section">
+              <header>
+                <span className="vr-step">3</span>
+                <div>
+                  <h3>{sections[2].name}</h3>
+                  <p>{sections[2].description}</p>
+                </div>
+              </header>
+              <div className="vr-grid one">{tile("lephi", true)}</div>
+            </article>
+            <article className="card vr-section">
+              <header>
+                <span className="vr-step">4</span>
+                <div>
+                  <h3>{sections[3].name}</h3>
+                  <p>{sections[3].description}</p>
+                </div>
+              </header>
+              <div className="vr-grid two">
+                <div className="vr-pair">
+                  {tile("dvc")}
+                  <RateBar value={d.dvcRate} label="Tỷ lệ DVC / Tổng hồ sơ" />
+                </div>
+                <div className="vr-pair">
+                  {tile("vneid")}
+                  <RateBar
+                    value={d.vneidRate}
+                    label="Tỷ lệ đánh giá VNeID / DVC"
                   />
                 </div>
-              ))}
-            <div className="field-footer">
-              <span>Các ô mặc định là 0. Chọn ô và nhập số để thay thế.</span>
-              <div className="actions">
-                <button
-                  className="button secondary small"
-                  disabled={group === 0}
-                  onClick={() => setGroup((g) => g - 1)}
-                >
-                  <ArrowLeft size={15} />
-                  Trước
-                </button>
-                <button
-                  className="button secondary small"
-                  disabled={group >= visibleGroups.length - 1}
-                  onClick={() => setGroup((g) => g + 1)}
-                >
-                  Tiếp
-                  <ArrowRight size={15} />
-                </button>
               </div>
-            </div>
+            </article>
+            <article className="card vr-section">
+              <header>
+                <span className="vr-step">5</span>
+                <div>
+                  <h3>{sections[4].name}</h3>
+                  <p>{sections[4].description}</p>
+                </div>
+              </header>
+              <div className="vr-grid two">
+                {tile("xp_th")}
+                {tile("xp_tien")}
+              </div>
+            </article>
+          </div>
+          <div className="vr-pager">
+            <button
+              className="button secondary"
+              disabled={vehicleIndex === 0}
+              onClick={() => setVehicle(vehicles[vehicleIndex - 1].id)}
+            >
+              <ArrowLeft size={15} />
+              {vehicleIndex > 0 ? vehicles[vehicleIndex - 1].name : "Trước"}
+            </button>
+            <span>
+              Loại xe {vehicleIndex + 1}/{vehicles.length}
+            </span>
+            {vehicleIndex < vehicles.length - 1 ? (
+              <button
+                className="button"
+                onClick={() => {
+                  setVehicle(vehicles[vehicleIndex + 1].id);
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+              >
+                Tiếp: {vehicles[vehicleIndex + 1].name}
+                <ArrowRight size={15} />
+              </button>
+            ) : (
+              <button className="button" onClick={() => setReview(true)}>
+                Rà soát và gửi
+                <ChevronRight size={15} />
+              </button>
+            )}
           </div>
           <div className="card notes-card">
-            <h2>Nhận xét và kiến nghị</h2>
+            <h2>Ghi chú</h2>
             {(
               [
-                { key: "highlights", label: "Hoạt động nổi bật" },
+                { key: "highlights", label: "Giải trình số liệu (nếu có)" },
                 { key: "difficulties", label: "Khó khăn, kiến nghị" },
-                ...(p.kind === "WEEK" || p.kind === "MONTH"
-                  ? []
-                  : [
-                      {
-                        key: "progress" as const,
-                        label:
-                          "Tiến độ nhiệm vụ và đánh giá so với kỳ đối chiếu",
-                      },
-                    ]),
               ] as { key: keyof Draft["notes"]; label: string }[]
             ).map((n) => (
               <label key={n.key}>
                 {n.label}
                 <textarea
-                  rows={3}
+                  rows={2}
                   maxLength={5000}
                   value={draft.notes[n.key]}
                   onChange={(e) =>
@@ -871,44 +866,72 @@ function Entry({
               </label>
             </div>
           </div>
-          <div className="submit-bar">
-            <div>
-              <strong>
-                {check.completed}/{check.required} ô đã nhập
-              </strong>
-              <small>
+        </section>
+        <aside className="vr-side">
+          <div className="card vr-overview">
+            <div className="vr-overview-head">
+              <Table2 size={16} />
+              <div>
+                <strong>Bảng tổng hợp của đơn vị</strong>
+                <small>Bấm tên loại xe để chuyển nhanh</small>
+              </div>
+            </div>
+            <ValuesMatrix
+              values={draft.values}
+              active={vehicle}
+              onSelect={setVehicle}
+              compact
+              highlight={{ ...check.warnings, ...check.errors }}
+            />
+            <div className="vr-overview-foot">
+              <span>
                 <Save size={13} />
                 {saving}
-              </small>
-            </div>
-            <div className="actions">
-              <button
-                className="icon-button"
-                title="Lịch sử gửi"
-                aria-label="Lịch sử gửi"
-                onClick={getHistory}
-              >
-                <History size={19} />
-              </button>
-              <button
-                className="button secondary"
-                disabled={busy || conflict}
-                onClick={() => submit("DRAFT")}
-              >
-                <CloudUpload size={17} />
-                Gửi tạm
-              </button>
-              <button
-                className="button"
-                onClick={() => setReview(true)}
-                disabled={busy || conflict}
-              >
-                Rà soát và gửi
-                <ChevronRight size={17} />
-              </button>
+              </span>
+              <span>
+                {check.completed}/{check.required} ô
+              </span>
             </div>
           </div>
-        </section>
+        </aside>
+      </div>
+      <div className="submit-bar">
+        <div>
+          <strong>
+            {check.completed}/{check.required} ô đã nhập
+            {warningCount ? ` · ${warningCount} ô cần kiểm tra` : ""}
+          </strong>
+          <small>
+            <Save size={13} />
+            {saving}
+          </small>
+        </div>
+        <div className="actions">
+          <button
+            className="icon-button"
+            title="Lịch sử gửi"
+            aria-label="Lịch sử gửi"
+            onClick={getHistory}
+          >
+            <History size={19} />
+          </button>
+          <button
+            className="button secondary"
+            disabled={busy || conflict}
+            onClick={() => submit("DRAFT")}
+          >
+            <CloudUpload size={17} />
+            Gửi tạm
+          </button>
+          <button
+            className="button"
+            onClick={() => setReview(true)}
+            disabled={busy || conflict}
+          >
+            Rà soát và gửi
+            <ChevronRight size={17} />
+          </button>
+        </div>
       </div>
       {review && (
         <Modal
@@ -925,28 +948,28 @@ function Entry({
               <AlertCircle size={18} />
               <span>
                 Còn {check.missing.length} ô chưa nhập
-                {check.confirmationsMissing
-                  ? "; chưa xác nhận phần bổ sung tháng"
-                  : ""}
                 {Object.keys(check.errors).length ? "; có số liệu cần sửa" : ""}
                 .
               </span>
             </div>
           )}
-          <div className="review-table">
-            {applicable.map((f) => (
-              <div key={f.key}>
-                <span>
-                  {f.key.replace("_", ".")} · {f.label}
-                </span>
-                <strong
-                  className={draft.values[f.key] == null ? "text-amber" : ""}
-                >
-                  {draft.values[f.key] ?? "Chưa nhập"}
-                </strong>
+          {!!warningCount && (
+            <div className="alert warning">
+              <AlertTriangle size={18} />
+              <div>
+                <strong>Có {warningCount} ô nên kiểm tra lại</strong>
+                {Object.entries(check.warnings).map(([k, m]) => (
+                  <p key={k}>
+                    {fields.find((f) => f.key === k)?.code}: {m}
+                  </p>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
+          <ValuesMatrix
+            values={draft.values}
+            highlight={{ ...check.warnings, ...check.errors }}
+          />
           <p className="muted">
             Hệ thống ghi nhận thời gian máy chủ nhận được báo cáo. Soạn trước
             hạn nhưng gửi sau hạn vẫn có thể được ghi nhận muộn.
@@ -992,16 +1015,7 @@ function Entry({
                   {String(r.reporterPhone)} · Hạn lúc nhận:{" "}
                   {formatDate(String(r.dueAt))}
                 </p>
-                <div className="review-table">
-                  {Object.entries(r.values as Values).map(([key, value]) => (
-                    <div key={key}>
-                      <span>
-                        {fields.find((f) => f.key === key)?.label || key}
-                      </span>
-                      <strong>{value ?? "Chưa nhập"}</strong>
-                    </div>
-                  ))}
-                </div>
+                <ValuesMatrix values={r.values as Values} />
               </details>
             ))
           )}

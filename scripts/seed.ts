@@ -77,10 +77,16 @@ async function main() {
           data: { periodId: period.id, unitId: units[i].id, dueAt },
         });
         if (i > 3) continue;
-        const optional = { training: false, staffing: false },
-          fs = applicableFields(kind, optional);
+        const fs = applicableFields();
         const values = Object.fromEntries(
-          fs.map((f, j) => [f.key, i === 3 && j > 8 ? null : 0]),
+          fs.map((f, j) => [
+            f.key,
+            i === 3 && j > 8
+              ? null
+              : f.money
+                ? (i + 1) * 1_250_000 * (j % 3)
+                : ((i + 2) * (j + 3)) % 40,
+          ]),
         );
         const input = {
           values,
@@ -90,7 +96,7 @@ async function main() {
             difficulties: "",
             progress: "",
           },
-          optional,
+          optional: {},
           status: i === 3 ? "DRAFT" : "COMPLETE",
           completed: i === 3 ? 9 : fs.length,
           required: fs.length,
@@ -111,7 +117,7 @@ async function main() {
             version: 1,
             values,
             notes: input.notes,
-            optional,
+            optional: {},
             status: input.status,
             reporterName: input.reporterName,
             reporterPhone: input.reporterPhone,

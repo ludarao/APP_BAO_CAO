@@ -1,6 +1,25 @@
 # Cổng báo cáo đơn vị PX03
 
-Ứng dụng Next.js + Prisma Postgres cho nhập số liệu tuần, tháng, quý, 6 tháng và năm. Danh mục 47 ô được lấy từ DOCX trong thư mục gốc; không tự thêm 5 mã chưa có nội dung.
+Ứng dụng Next.js + Prisma Postgres cho nhập số liệu tuần, tháng, quý, 6 tháng và năm.
+
+## Biểu báo cáo đăng ký xe (phiên bản biểu 2)
+
+Biểu theo mẫu Google Sheet “2027 BÁO CÁO THÁNG CHI TIẾT”. Mỗi đơn vị nhập cho 4 loại xe: Ô tô, Mô tô, Xe máy điện, Xe khác. Mỗi loại xe có 11 ô nhập:
+
+| Nhóm | Ô nhập | Tự tính |
+| --- | --- | --- |
+| Hồ sơ đăng ký | Đăng ký xe mới (ĐKM 1 phần + toàn trình), Sang tên, Cấp đổi/cấp lại, Thu hồi | Tổng hồ sơ = tổng 4 ô |
+| Toàn trình và số hóa | Hồ sơ toàn trình (không có ĐKM 1 phần), Hồ sơ số hóa | |
+| Lệ phí | Lệ phí (đồng) | |
+| Dịch vụ công | Trường hợp DVC, Số hồ sơ đánh giá VNeID | Tỷ lệ DVC = DVC / Tổng hồ sơ; Tỷ lệ VNeID = VNeID / DVC |
+| Xử phạt | Trường hợp, Số tiền (đồng) | |
+
+- Danh mục nằm trong `src/lib/forms.ts`. Khóa ô có dạng `<loại xe>_<chỉ tiêu>`, ví dụ `oto_dkm` hoặc `moto_lephi`.
+- Giao diện nhập chia theo 4 bước, mỗi loại xe một bước. Bên cạnh có bảng tổng hợp của đơn vị cập nhật trực tiếp. Bấm Enter để sang ô kế tiếp, kể cả sang loại xe sau.
+- Ô tiền hiện dấu phân cách hàng nghìn và số tiền viết gọn (triệu/tỷ).
+- Khi tỷ lệ vượt 100% hoặc số tiền xử phạt không khớp số trường hợp, hệ thống cảnh báo nhưng không chặn gửi.
+- File Excel xuất ra có sheet “Chi tiết đơn vị” bố cục giống file mẫu: 3 dòng tiêu đề, công thức tổng/tỷ lệ và dòng TỔNG CỘNG.
+- Kỳ cũ (biểu 1) chưa có báo cáo nào được chuyển sang biểu 2 khi chạy đồng bộ lịch (cron hằng ngày hoặc `npm run db:schedules`). Kỳ đã có báo cáo theo biểu 1 giữ nguyên.
 
 Production: https://app-bao-cao-ten.vercel.app. Cấu hình hạ tầng và quy trình vận hành được ghi tại [docs/VERCEL.md](docs/VERCEL.md).
 

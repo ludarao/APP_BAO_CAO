@@ -23,11 +23,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { api } from "@/lib/client";
-import { fields, formatDate, kinds, slug, timing } from "@/lib/forms";
+import { formatDate, kinds, slug, timing, type Values } from "@/lib/forms";
 import { unitRowSchema } from "@/lib/admin";
 import type { Assignment, Bootstrap, Period, Unit } from "@/lib/types";
 import { Modal } from "./portal";
 import ScheduleSettings from "./schedule-settings";
+import { ValuesMatrix } from "./vehicle-report";
 
 type Props = {
   data: Bootstrap;
@@ -1014,19 +1015,22 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                 SĐT: {String(r.reporterPhone)} · Hạn lúc gửi:{" "}
                 {formatDate(String(r.dueAt))}
               </p>
-              <div className="review-table">
-                {Object.entries(r.values as Record<string, number | null>).map(
-                  ([k, v]) => (
-                    <div key={k}>
-                      <span>
-                        {k} · {fields.find((f) => f.key === k)?.label}
-                      </span>
-                      <strong>{v ?? "Chưa nhập"}</strong>
-                    </div>
-                  ),
-                )}
-              </div>
-              <pre>{JSON.stringify(r.notes, null, 2)}</pre>
+              <ValuesMatrix values={r.values as Values} />
+              {Object.entries(r.notes as Record<string, string>)
+                .filter(([, v]) => v)
+                .map(([k, v]) => (
+                  <p key={k}>
+                    <strong>
+                      {k === "highlights"
+                        ? "Giải trình số liệu"
+                        : k === "difficulties"
+                          ? "Khó khăn, kiến nghị"
+                          : k}
+                      :
+                    </strong>{" "}
+                    {v}
+                  </p>
+                ))}
             </details>
           ))}
         </Modal>

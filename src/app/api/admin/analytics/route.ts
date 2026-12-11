@@ -21,7 +21,6 @@ export const GET = endpoint(async (req) => {
                 select: {
                   id: true,
                   values: true,
-                  optional: true,
                   status: true,
                   completed: true,
                   required: true,
@@ -45,12 +44,8 @@ export const GET = endpoint(async (req) => {
       if (unitId && !selectedUnit)
         throw new ApiError(404, "Đơn vị không thuộc kỳ báo cáo này.");
       const input = selectedUnit ? [selectedUnit] : period.assignments;
-      const summary = metricSummary(
-        period.kind,
-        input,
-        graph,
-        query.get("drafts") === "true",
-      );
+      const includeDrafts = query.get("drafts") === "true";
+      const summary = metricSummary(input, graph, includeDrafts);
       const notes = selectedUnit?.report
         ? await tx.report.findUnique({
             where: { id: selectedUnit.report.id },
@@ -72,6 +67,20 @@ export const GET = endpoint(async (req) => {
           name: a.unit.name,
         })),
         ...summary,
+        rows: period.assignments
+          .filter(
+            (a) =>
+              a.report &&
+              (includeDrafts || a.report.status === "COMPLETE"),
+          )
+          .sort((x, y) => x.unit.code.localeCompare(y.unit.code, "vi"))
+          .map((a) => ({
+            unitId: a.unitId,
+            code: a.unit.code,
+            name: a.unit.name,
+            status: a.report!.status,
+            values: a.report!.values,
+          })),
         stats: {
           assigned: input.length,
           complete: input.filter((a) => a.report?.status === "COMPLETE").length,

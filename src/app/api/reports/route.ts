@@ -88,25 +88,20 @@ export const POST = endpoint(async (req) => {
           400,
           "Báo cáo đã nộp đủ. Hãy gửi bản cập nhật đầy đủ.",
         );
-      const inspection = inspectValues(
-        period.kind,
-        input.values,
-        input.optional,
-      );
+      const inspection = inspectValues(input.values);
       if (Object.keys(inspection.errors).length)
         throw new ApiError(400, "Có số liệu không hợp lệ.", inspection.errors);
       if (input.intent === "COMPLETE" && !inspection.complete)
         throw new ApiError(400, "Chưa đủ thông tin để nộp hoàn chỉnh.", {
           missing: inspection.missing,
-          confirmationsMissing: inspection.confirmationsMissing,
         });
-      const values = canonicalValues(period.kind, input.values, input.optional);
+      const values = canonicalValues(input.values);
       const complete = input.intent === "COMPLETE";
       const version = input.version + 1;
       const data = {
         values: values as Prisma.InputJsonValue,
         notes: input.notes,
-        optional: input.optional,
+        optional: {},
         completed: inspection.completed,
         required: inspection.required,
         status: complete ? "COMPLETE" : "DRAFT",
@@ -139,7 +134,7 @@ export const POST = endpoint(async (req) => {
           version,
           values: values as Prisma.InputJsonValue,
           notes: input.notes,
-          optional: input.optional,
+          optional: {},
           status: report.status,
           reporterName: input.reporterName,
           reporterPhone: input.reporterPhone,
