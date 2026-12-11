@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, Save } from "lucide-react";
 import { api } from "@/lib/client";
-import { kinds, type Kind } from "@/lib/forms";
+import { REPORT_KIND } from "@/lib/forms";
 import type { ScheduleRule } from "@/lib/schedule-calendar";
 export default function ScheduleSettings({
   notify,
@@ -12,7 +12,6 @@ export default function ScheduleSettings({
   done: () => Promise<void>;
 }) {
   const [rules, setRules] = useState<ScheduleRule[]>([]),
-    [kind, setKind] = useState<Kind>("WEEK"),
     [busy, setBusy] = useState(false),
     [applyOpen, setApplyOpen] = useState(false);
   useEffect(() => {
@@ -20,6 +19,7 @@ export default function ScheduleSettings({
       .then((r) => setRules(r.schedules))
       .catch((e) => notify(e.message));
   }, [notify]);
+  const kind = REPORT_KIND;
   const rule = rules.find((r) => r.kind === kind);
   const update = (patch: Partial<ScheduleRule>) =>
     setRules((rows) =>
@@ -51,26 +51,12 @@ export default function ScheduleSettings({
           <CalendarClock size={22} />
         </span>
         <div>
-          <h2>Lịch báo cáo tự động</h2>
+          <h2>Lịch báo cáo tháng tự động</h2>
           <p>
-            Chuẩn bị trước 12 tháng. Cổng tự mở và khóa theo giờ Việt Nam, không
-            cần admin bật thủ công.
+            Mỗi tháng mở cổng để các đơn vị báo cáo số liệu tháng trước. Chuẩn bị
+            trước 12 tháng; cổng tự mở và khóa theo giờ Việt Nam.
           </p>
         </div>
-      </div>
-      <div className="schedule-tabs">
-        {Object.entries(kinds).map(([id, label]) => (
-          <button
-            className={kind === id ? "selected" : ""}
-            key={id}
-            onClick={() => {
-              setKind(id as Kind);
-              setApplyOpen(false);
-            }}
-          >
-            {label}
-          </button>
-        ))}
       </div>
       {!rule ? (
         <p>Đang tải lịch mặc định…</p>
@@ -78,31 +64,7 @@ export default function ScheduleSettings({
         <form onSubmit={save}>
           <div className="form-grid">
             <label>
-              {kind === "WEEK"
-                ? "Ngày mở để báo cáo tuần trước"
-                : "Ngày mở trong tháng đầu kỳ kế tiếp"}
-              {kind === "WEEK" ? (
-                <select
-                  value={rule.openingDay}
-                  onChange={(e) =>
-                    update({ openingDay: Number(e.target.value) })
-                  }
-                >
-                  {[
-                    "Thứ Hai",
-                    "Thứ Ba",
-                    "Thứ Tư",
-                    "Thứ Năm",
-                    "Thứ Sáu",
-                    "Thứ Bảy",
-                    "Chủ nhật",
-                  ].map((day, i) => (
-                    <option key={day} value={i + 1}>
-                      {day}
-                    </option>
-                  ))}
-                </select>
-              ) : (
+              Ngày mở cổng trong tháng (báo cáo số liệu tháng trước)
                 <input
                   type="number"
                   min={1}
@@ -112,7 +74,6 @@ export default function ScheduleSettings({
                     update({ openingDay: Number(e.target.value) })
                   }
                 />
-              )}
             </label>
             <label>
               Giờ mở cổng

@@ -26,7 +26,7 @@ export const POST = endpoint(async (req) => {
   const actor = await requireUser(true);
   const input = z
     .object({
-      mode: z.enum(["REPORTS", "ALL"]),
+      mode: z.enum(["REPORTS", "PERIODS", "ALL"]),
       confirmation: z.string(),
       password: z.string().min(1).max(200),
       requestId: z.uuid(),
@@ -73,7 +73,9 @@ export const POST = endpoint(async (req) => {
       }
       const revisions = (await tx.revision.deleteMany()).count;
       const reports = (await tx.report.deleteMany()).count;
-      const contacts = (await tx.contact.deleteMany()).count;
+      // Xóa kỳ báo cáo giữ danh bạ người nhập để chọn nhanh khi nhập kỳ mới.
+      const contacts =
+        input.mode === "PERIODS" ? 0 : (await tx.contact.deleteMany()).count;
       // An already authenticated request must not recreate reports after the reset.
       await tx.session.deleteMany({
         where: { user: { role: { not: "ADMIN" } } },
@@ -82,6 +84,12 @@ export const POST = endpoint(async (req) => {
         users = 0,
         periods = 0,
         assignments = 0;
+      if (input.mode === "PERIODS") {
+        assignments = (await tx.assignment.deleteMany()).count;
+        periods = (await tx.period.deleteMany()).count;
+        // Tắt tự tạo để cron không sinh lại kỳ; admin tự bật lại khi cần.
+        await tx.reportingSchedule.updateMany({ data: { enabled: false } });
+      }
       if (input.mode === "ALL") {
         assignments = (await tx.assignment.deleteMany()).count;
         periods = (await tx.period.deleteMany()).count;

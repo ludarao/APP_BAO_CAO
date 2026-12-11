@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { endpoint } from "@/lib/http";
 import { periodPriority } from "@/lib/schedule-calendar";
+import { REPORT_KIND } from "@/lib/forms";
 export const dynamic = "force-dynamic";
 export const GET = endpoint(async (req) => {
   const user = await requireUser(false, true);
@@ -17,6 +18,7 @@ export const GET = endpoint(async (req) => {
   if (user.role === "ADMIN") {
     const periods = periodPriority(
       await db().period.findMany({
+        where: { kind: REPORT_KIND },
         orderBy: { startAt: "desc" },
         take: 250,
         omit: { formSnapshot: true },
@@ -76,6 +78,7 @@ export const GET = endpoint(async (req) => {
     db().assignment.findMany({
       where: {
         unitId: user.unitId!,
+        period: { kind: REPORT_KIND },
         OR: [
           {
             period: { opensAt: { lte: new Date(Date.now() + 45 * 86400000) } },
