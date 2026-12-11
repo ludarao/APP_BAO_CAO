@@ -28,6 +28,7 @@ import {
   formatDate,
   formatDay,
   formatNumber,
+  formatRate,
   inspectValues,
   initialValues,
   kinds,
@@ -39,9 +40,9 @@ import {
 } from "@/lib/forms";
 import {
   NumberInput,
-  RateBar,
   ValuesMatrix,
   VehicleIcon,
+  allVehicleValues,
   moneyWords,
 } from "./vehicle-report";
 import { api, downloadJson, loadDraft, saveDraft } from "@/lib/client";
@@ -350,16 +351,24 @@ function Entry({
     if (focusNext.current === vehicle) {
       focusNext.current = null;
       const first = document.querySelector<HTMLInputElement>(
-        ".vr-sections [data-entry-input]",
+        `.ent-table [data-vehicle="${vehicle}"][data-first]`,
       );
       first?.focus();
       first?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   }, [vehicle]);
   const check = inspectValues(canonicalValues(draft.values));
-  const current = vehicles.find((v) => v.id === vehicle)!;
-  const vehicleIndex = vehicles.findIndex((v) => v.id === vehicle);
-  const d = derived(draft.values, vehicle);
+  const all = allVehicleValues(draft.values);
+  const overall = derived(all, "oto");
+  const issues = fields
+    .filter((f) => check.errors[f.key] || check.warnings[f.key])
+    .map((f) => ({
+      key: f.key,
+      vehicle: vehicles.find((v) => v.id === f.vehicle)!.short,
+      label: f.label,
+      message: check.errors[f.key] || check.warnings[f.key],
+      error: !!check.errors[f.key],
+    }));
   const change = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch, pending: undefined }));
     setReceipt(null);
@@ -373,30 +382,25 @@ function Entry({
     }));
   };
   const onEnter = (input: HTMLInputElement) => {
+    // Thứ tự nhập: hết các chỉ tiêu của một loại xe rồi sang loại xe kế tiếp.
     const inputs = Array.from(
       document.querySelectorAll<HTMLInputElement>(
-        ".vr-sections [data-entry-input]",
+        ".ent-table [data-entry-input]",
       ),
-    );
+    ).sort((x, y) => Number(x.dataset.order) - Number(y.dataset.order));
     const next = inputs[inputs.indexOf(input) + 1];
-    if (next) {
-      next.focus();
-      next.scrollIntoView({ block: "center", behavior: "smooth" });
+    if (!next) return input.blur();
+    const nextVehicle = next.dataset.vehicle as VehicleId;
+    if (next.offsetParent === null && nextVehicle !== vehicle) {
+      // Trên điện thoại chỉ hiện một loại xe: chuyển tab rồi đặt con trỏ.
+      focusNext.current = nextVehicle;
+      setVehicle(nextVehicle);
+      return;
     }
-    else if (vehicleIndex < vehicles.length - 1) {
-      focusNext.current = vehicles[vehicleIndex + 1].id;
-      setVehicle(vehicles[vehicleIndex + 1].id);
-    } else input.blur();
+    next.focus();
+    next.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
-  const vehicleStatus = (id: VehicleId) => {
-    const keys = fields.filter((f) => f.vehicle === id).map((f) => f.key);
-    return {
-      missing: keys.filter((k) => draft.values[k] == null).length,
-      errors: keys.filter((k) => check.errors[k]).length,
-      warnings: keys.filter((k) => check.warnings[k]).length,
-      total: derived(draft.values, id).total,
-    };
-  };
+  const vehicleStatus = (id: VehicleId) => stateOf(draft.values, check, id);
   async function importDraft(file?: File) {
     if (!file) return;
     if (file.size > 256 * 1024) return notify("File nháp quá lớn.");
@@ -516,38 +520,6 @@ function Entry({
   }
   if (!ready) return <div className="empty">Đang khôi phục bản nháp…</div>;
   const warningCount = Object.keys(check.warnings).length;
-  const sectionFields = (section: string) =>
-    fields.filter((f) => f.vehicle === vehicle && f.section === section);
-  const tile = (metric: Parameters<typeof fieldKey>[1], wide = false) => {
-    const f = fields.find((x) => x.key === fieldKey(vehicle, metric))!;
-    const message = check.errors[f.key] || check.warnings[f.key];
-    return (
-      <div className={`vr-tile ${wide ? "wide" : ""}`} key={f.key}>
-        <label htmlFor={`f-${f.key}`}>{f.label}</label>
-        {f.hint && <small>{f.hint}</small>}
-        <NumberInput
-          field={f}
-          value={draft.values[f.key]}
-          invalid={!!check.errors[f.key]}
-          onChange={(v) => setValue(f.key, v)}
-          onEnter={onEnter}
-        />
-        {f.money && (
-          <span className="vr-money-words">
-            {moneyWords(draft.values[f.key])}
-          </span>
-        )}
-        {message && (
-          <span
-            className={`vr-message ${check.errors[f.key] ? "error" : "warn"}`}
-          >
-            <AlertTriangle size={12} />
-            {message}
-          </span>
-        )}
-      </div>
-    );
-  };
   return (
     <>
       <button
@@ -627,273 +599,211 @@ function Entry({
           </div>
         </div>
       )}
-      <nav className="vr-tabs" aria-label="Chọn loại xe">
-        {vehicles.map((v, i) => {
-          const st = vehicleStatus(v.id);
-          return (
-            <button
-              key={v.id}
-              className={`vr-tab ${vehicle === v.id ? "active" : ""}`}
-              onClick={() => setVehicle(v.id)}
-              aria-current={vehicle === v.id ? "page" : undefined}
-            >
-              <span className="vr-tab-icon">
-                <VehicleIcon id={v.id} size={20} />
-              </span>
-              <span className="vr-tab-text">
-                <small>Bước {i + 1}</small>
-                <strong>{v.name}</strong>
-                <em>{formatNumber(st.total)} hồ sơ</em>
-              </span>
-              <span
-                className={`vr-tab-state ${st.errors ? "error" : st.warnings ? "warn" : st.missing ? "" : "done"}`}
-                title={
-                  st.errors
-                    ? "Có số liệu cần sửa"
-                    : st.warnings
-                      ? "Có số liệu cần kiểm tra"
-                      : st.missing
-                        ? `Còn ${st.missing} ô trống`
-                        : "Đã nhập đủ"
-                }
-              >
-                {st.errors || st.warnings ? (
-                  <AlertTriangle size={13} />
-                ) : st.missing ? (
-                  st.missing
-                ) : (
-                  <Check size={13} />
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-      <div className="vr-layout">
-        <section className="vr-main">
-          <div className="vr-vehicle-head">
-            <div>
-              <h2>
-                <VehicleIcon id={vehicle} size={22} />
-                {current.name}
-              </h2>
-              <p>
-                Nhập số phát sinh trong kỳ. Ô trống được hiểu là chưa nhập; bấm
-                Enter để chuyển sang ô tiếp theo.
-              </p>
-            </div>
+      <div className="stats five ent-kpis">
+        {[
+          {
+            label: "Tổng hồ sơ",
+            value: formatNumber(overall.total),
+            text: `${vehicles.length} loại xe`,
+          },
+          {
+            label: "Lệ phí",
+            value: moneyShort(all[fieldKey("oto", "lephi")]),
+            text: "Toàn trình và trực tiếp",
+          },
+          {
+            label: "Tỷ lệ dịch vụ công",
+            value: formatRate(overall.dvcRate),
+            text: `${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp`,
+            over: (overall.dvcRate ?? 0) > 1,
+          },
+          {
+            label: "Tỷ lệ đánh giá VNeID",
+            value: formatRate(overall.vneidRate),
+            text: `${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`,
+            over: (overall.vneidRate ?? 0) > 1,
+          },
+          {
+            label: "Đã nhập",
+            value: `${check.completed}/${check.required}`,
+            text: warningCount
+              ? `${warningCount} ô cần kiểm tra`
+              : check.complete
+                ? "Đủ số liệu"
+                : `Còn ${check.missing.length} ô trống`,
+            pill: warningCount ? "down" : check.complete ? "up" : "",
+          },
+        ].map((k) => (
+          <div className="card stat-card" key={k.label}>
+            <span>{k.label}</span>
+            <strong className={k.over ? "text-amber" : ""}>{k.value}</strong>
+            <small>
+              {k.pill ? (
+                <em className={`delta ${k.pill}`}>{k.text}</em>
+              ) : (
+                k.text
+              )}
+            </small>
           </div>
-          <div className="vr-sections">
-            <article className="card vr-section">
-              <header>
-                <span className="vr-step">1</span>
-                <div>
-                  <h3>{sections[0].name}</h3>
-                  <p>{sections[0].description}</p>
-                </div>
-              </header>
-              <div className="vr-grid four">
-                {sectionFields("records").map((f) => tile(f.metric))}
-              </div>
-              <div className="vr-total">
-                <span>
-                  Tổng hồ sơ <small>= ĐKM + Sang tên + Cấp đổi, cấp lại + Thu hồi</small>
-                </span>
-                <strong>{formatNumber(d.total)}</strong>
-              </div>
-            </article>
-            <article className="card vr-section">
-              <header>
-                <span className="vr-step">2</span>
-                <div>
-                  <h3>{sections[1].name}</h3>
-                  <p>{sections[1].description}</p>
-                </div>
-              </header>
-              <div className="vr-grid two">
-                {tile("toantrinh")}
-                {tile("sohoa")}
-              </div>
-            </article>
-            <article className="card vr-section">
-              <header>
-                <span className="vr-step">3</span>
-                <div>
-                  <h3>{sections[2].name}</h3>
-                  <p>{sections[2].description}</p>
-                </div>
-              </header>
-              <div className="vr-grid one">{tile("lephi", true)}</div>
-            </article>
-            <article className="card vr-section">
-              <header>
-                <span className="vr-step">4</span>
-                <div>
-                  <h3>{sections[3].name}</h3>
-                  <p>{sections[3].description}</p>
-                </div>
-              </header>
-              <div className="vr-grid two">
-                <div className="vr-pair">
-                  {tile("dvc")}
-                  <RateBar value={d.dvcRate} label="Tỷ lệ DVC / Tổng hồ sơ" />
-                </div>
-                <div className="vr-pair">
-                  {tile("vneid")}
-                  <RateBar
-                    value={d.vneidRate}
-                    label="Tỷ lệ đánh giá VNeID / DVC"
-                  />
-                </div>
-              </div>
-            </article>
-            <article className="card vr-section">
-              <header>
-                <span className="vr-step">5</span>
-                <div>
-                  <h3>{sections[4].name}</h3>
-                  <p>{sections[4].description}</p>
-                </div>
-              </header>
-              <div className="vr-grid two">
-                {tile("xp_th")}
-                {tile("xp_tien")}
-              </div>
-            </article>
+        ))}
+      </div>
+      <section className="card ent-card">
+        <header className="ent-head">
+          <div>
+            <h2>Số liệu theo loại xe</h2>
+            <p>
+              Nhập số phát sinh trong kỳ. Bấm Enter để xuống ô kế tiếp; hết một
+              loại xe sẽ chuyển sang loại tiếp theo.
+            </p>
           </div>
-          <div className="vr-pager">
-            <button
-              className="button secondary"
-              disabled={vehicleIndex === 0}
-              onClick={() => setVehicle(vehicles[vehicleIndex - 1].id)}
-            >
-              <ArrowLeft size={15} />
-              {vehicleIndex > 0 ? vehicles[vehicleIndex - 1].name : "Trước"}
-            </button>
-            <span>
-              Loại xe {vehicleIndex + 1}/{vehicles.length}
-            </span>
-            {vehicleIndex < vehicles.length - 1 ? (
+          <span className="ent-saving">
+            <Save size={13} />
+            {saving}
+          </span>
+        </header>
+        <nav className="ent-switch" aria-label="Chọn loại xe">
+          {vehicles.map((v) => {
+            const st = vehicleStatus(v.id);
+            return (
               <button
-                className="button"
-                onClick={() => {
-                  setVehicle(vehicles[vehicleIndex + 1].id);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                key={v.id}
+                className={vehicle === v.id ? "active" : ""}
+                onClick={() => setVehicle(v.id)}
+                aria-current={vehicle === v.id ? "true" : undefined}
+              >
+                <VehicleIcon id={v.id} size={16} />
+                <span>{v.short}</span>
+                <i className={statusClass(st)} />
+              </button>
+            );
+          })}
+        </nav>
+        <div className="ent-scroll">
+          <table className={`ent-table show-${vehicle}`}>
+            <thead>
+              <tr>
+                <th>Chỉ tiêu</th>
+                {vehicles.map((v) => {
+                  const st = vehicleStatus(v.id);
+                  return (
+                    <th key={v.id} className={`col-${v.id}`}>
+                      <button
+                        type="button"
+                        className="ent-col-head"
+                        onClick={() => setVehicle(v.id)}
+                      >
+                        <VehicleIcon id={v.id} size={15} />
+                        {v.short}
+                        <i className={statusClass(st)} title={statusTitle(st)} />
+                      </button>
+                    </th>
+                  );
+                })}
+                <th className="col-sum">Cộng</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sections.map((sec, si) => (
+                <SectionRows
+                  key={sec.id}
+                  index={si + 1}
+                  section={sec}
+                  values={draft.values}
+                  check={check}
+                  setValue={setValue}
+                  onEnter={onEnter}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!!issues.length && (
+          <ul className="ent-issues">
+            {issues.map((i) => (
+              <li key={i.key} className={i.error ? "error" : "warn"}>
+                <AlertTriangle size={13} />
+                <strong>{i.vehicle}</strong> · {i.label}: {i.message}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <div className="ent-bottom">
+        <div className="card notes-card">
+          <h2>Ghi chú</h2>
+          {(
+            [
+              { key: "highlights", label: "Giải trình số liệu (nếu có)" },
+              { key: "difficulties", label: "Khó khăn, kiến nghị" },
+            ] as { key: keyof Draft["notes"]; label: string }[]
+          ).map((n) => (
+            <label key={n.key}>
+              {n.label}
+              <textarea
+                rows={2}
+                maxLength={5000}
+                value={draft.notes[n.key]}
+                onChange={(e) =>
+                  change({
+                    notes: { ...draft.notes, [n.key]: e.target.value },
+                  })
+                }
+                placeholder="Nhập nội dung nếu có…"
+              />
+            </label>
+          ))}
+        </div>
+        <div className="card contact-card">
+          <h2>Thông tin người nhập</h2>
+          <p>Bắt buộc xác nhận mỗi lần gửi báo cáo.</p>
+          {!!data.contacts?.length && (
+            <label>
+              Chọn người đã lưu
+              <select
+                value=""
+                onChange={(e) => {
+                  const contact = data.contacts?.find(
+                    (c) => c.phone === e.target.value,
+                  );
+                  if (contact)
+                    change({
+                      reporterName: contact.name,
+                      reporterPhone: contact.phone,
+                    });
                 }}
               >
-                Tiếp: {vehicles[vehicleIndex + 1].name}
-                <ArrowRight size={15} />
-              </button>
-            ) : (
-              <button className="button" onClick={() => setReview(true)}>
-                Rà soát và gửi
-                <ChevronRight size={15} />
-              </button>
-            )}
+                <option value="">Chọn nhanh thông tin…</option>
+                {data.contacts.map((c) => (
+                  <option key={c.phone} value={c.phone}>
+                    {c.name} · {c.phone}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="form-grid">
+            <label>
+              Họ và tên
+              <input
+                autoComplete="name"
+                value={draft.reporterName}
+                maxLength={120}
+                onChange={(e) => change({ reporterName: e.target.value })}
+                placeholder="Họ tên người nhập"
+              />
+            </label>
+            <label>
+              Số điện thoại
+              <input
+                type="tel"
+                autoComplete="tel"
+                value={draft.reporterPhone}
+                onChange={(e) => change({ reporterPhone: e.target.value })}
+                placeholder="09xxxxxxxx"
+              />
+            </label>
           </div>
-          <div className="card notes-card">
-            <h2>Ghi chú</h2>
-            {(
-              [
-                { key: "highlights", label: "Giải trình số liệu (nếu có)" },
-                { key: "difficulties", label: "Khó khăn, kiến nghị" },
-              ] as { key: keyof Draft["notes"]; label: string }[]
-            ).map((n) => (
-              <label key={n.key}>
-                {n.label}
-                <textarea
-                  rows={2}
-                  maxLength={5000}
-                  value={draft.notes[n.key]}
-                  onChange={(e) =>
-                    change({
-                      notes: { ...draft.notes, [n.key]: e.target.value },
-                    })
-                  }
-                  placeholder="Nhập nội dung nếu có…"
-                />
-              </label>
-            ))}
-          </div>
-          <div className="card contact-card">
-            <h2>Thông tin người nhập</h2>
-            <p>Bắt buộc xác nhận mỗi lần gửi báo cáo.</p>
-            {!!data.contacts?.length && (
-              <label>
-                Chọn người đã lưu
-                <select
-                  value=""
-                  onChange={(e) => {
-                    const contact = data.contacts?.find(
-                      (c) => c.phone === e.target.value,
-                    );
-                    if (contact)
-                      change({
-                        reporterName: contact.name,
-                        reporterPhone: contact.phone,
-                      });
-                  }}
-                >
-                  <option value="">Chọn nhanh thông tin…</option>
-                  {data.contacts.map((c) => (
-                    <option key={c.phone} value={c.phone}>
-                      {c.name} · {c.phone}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <div className="form-grid">
-              <label>
-                Họ và tên
-                <input
-                  autoComplete="name"
-                  value={draft.reporterName}
-                  maxLength={120}
-                  onChange={(e) => change({ reporterName: e.target.value })}
-                  placeholder="Họ tên người nhập"
-                />
-              </label>
-              <label>
-                Số điện thoại
-                <input
-                  type="tel"
-                  autoComplete="tel"
-                  value={draft.reporterPhone}
-                  onChange={(e) => change({ reporterPhone: e.target.value })}
-                  placeholder="09xxxxxxxx"
-                />
-              </label>
-            </div>
-          </div>
-        </section>
-        <aside className="vr-side">
-          <div className="card vr-overview">
-            <div className="vr-overview-head">
-              <Table2 size={16} />
-              <div>
-                <strong>Bảng tổng hợp của đơn vị</strong>
-                <small>Bấm tên loại xe để chuyển nhanh</small>
-              </div>
-            </div>
-            <ValuesMatrix
-              values={draft.values}
-              active={vehicle}
-              onSelect={setVehicle}
-              compact
-              highlight={{ ...check.warnings, ...check.errors }}
-            />
-            <div className="vr-overview-foot">
-              <span>
-                <Save size={13} />
-                {saving}
-              </span>
-              <span>
-                {check.completed}/{check.required} ô
-              </span>
-            </div>
-          </div>
-        </aside>
+        </div>
       </div>
       <div className="submit-bar">
         <div>
@@ -1020,6 +930,157 @@ function Entry({
             ))
           )}
         </Modal>
+      )}
+    </>
+  );
+}
+
+type VehicleState = ReturnType<typeof stateOf>;
+function stateOf(
+  values: Values,
+  check: ReturnType<typeof inspectValues>,
+  id: VehicleId,
+) {
+  const keys = fields.filter((f) => f.vehicle === id).map((f) => f.key);
+  return {
+    missing: keys.filter((k) => values[k] == null).length,
+    errors: keys.filter((k) => check.errors[k]).length,
+    warnings: keys.filter((k) => check.warnings[k]).length,
+    total: derived(values, id).total,
+  };
+}
+const statusClass = (st: VehicleState) =>
+  `ent-state ${st.errors ? "error" : st.warnings ? "warn" : st.missing ? "" : "done"}`;
+const statusTitle = (st: VehicleState) =>
+  st.errors
+    ? "Có số liệu cần sửa"
+    : st.warnings
+      ? "Có số liệu cần kiểm tra"
+      : st.missing
+        ? `Còn ${st.missing} ô trống`
+        : "Đã nhập đủ";
+/** Tiền viết gọn cho thẻ chỉ số: 12.500.000 → "12,5 tr". */
+function moneyShort(value: number | null | undefined) {
+  if (!value) return "0";
+  if (value >= 1e9)
+    return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
+  if (value >= 1e6)
+    return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
+  return value.toLocaleString("vi-VN");
+}
+const metricOrder = fields
+  .filter((f) => f.vehicle === "oto")
+  .map((f) => f.metric);
+function SectionRows({
+  index,
+  section,
+  values,
+  check,
+  setValue,
+  onEnter,
+}: {
+  index: number;
+  section: (typeof sections)[number];
+  values: Values;
+  check: ReturnType<typeof inspectValues>;
+  setValue: (key: string, value: number | null) => void;
+  onEnter: (input: HTMLInputElement) => void;
+}) {
+  const metrics = fields.filter(
+    (f) => f.vehicle === "oto" && f.section === section.id,
+  );
+  const all = allVehicleValues(values);
+  const derivedRow = (
+    label: string,
+    hint: string,
+    pick: (d: ReturnType<typeof derived>) => string,
+    over?: (d: ReturnType<typeof derived>) => boolean,
+  ) => (
+    <tr className="ent-derived">
+      <th scope="row">
+        {label}
+        <small>{hint}</small>
+      </th>
+      {vehicles.map((v) => {
+        const d = derived(values, v.id);
+        return (
+          <td key={v.id} className={`col-${v.id} ${over?.(d) ? "over" : ""}`}>
+            {pick(d)}
+          </td>
+        );
+      })}
+      <td className="col-sum">{pick(derived(all, "oto"))}</td>
+    </tr>
+  );
+  return (
+    <>
+      <tr className="ent-section">
+        <th colSpan={6} scope="rowgroup">
+          <span>{index}</span>
+          {section.name}
+        </th>
+      </tr>
+      {metrics.map((m) => (
+        <tr key={m.metric}>
+          <th scope="row">
+            {m.metric === "lephi" ? "Lệ phí (đồng)" : m.label}
+            {(m.metric === "lephi" ? "Toàn trình và trực tiếp" : m.hint) && (
+              <small>
+                {m.metric === "lephi" ? "Toàn trình và trực tiếp" : m.hint}
+              </small>
+            )}
+          </th>
+          {vehicles.map((v, vi) => {
+            const f = fields.find((x) => x.key === fieldKey(v.id, m.metric))!;
+            const message = check.errors[f.key] || check.warnings[f.key];
+            const order = vi * 100 + metricOrder.indexOf(m.metric);
+            return (
+              <td
+                key={v.id}
+                className={`col-${v.id} ${check.errors[f.key] ? "error" : message ? "warn" : ""}`}
+                title={message || undefined}
+              >
+                <NumberInput
+                  field={f}
+                  value={values[f.key]}
+                  invalid={!!check.errors[f.key]}
+                  onChange={(value) => setValue(f.key, value)}
+                  onEnter={onEnter}
+                  order={order}
+                  compact
+                />
+                {f.money && !!values[f.key] && (
+                  <span className="ent-words">{moneyWords(values[f.key])}</span>
+                )}
+              </td>
+            );
+          })}
+          <td className="col-sum">
+            {formatNumber(all[fieldKey("oto", m.metric)])}
+          </td>
+        </tr>
+      ))}
+      {section.id === "records" &&
+        derivedRow(
+          "Tổng hồ sơ",
+          "ĐKM + Sang tên + Cấp đổi + Thu hồi",
+          (d) => formatNumber(d.total),
+        )}
+      {section.id === "public" && (
+        <>
+          {derivedRow(
+            "Tỷ lệ DVC",
+            "Trường hợp DVC / Tổng hồ sơ",
+            (d) => formatRate(d.dvcRate),
+            (d) => (d.dvcRate ?? 0) > 1,
+          )}
+          {derivedRow(
+            "Tỷ lệ đánh giá VNeID",
+            "Hồ sơ đánh giá / Trường hợp DVC",
+            (d) => formatRate(d.vneidRate),
+            (d) => (d.vneidRate ?? 0) > 1,
+          )}
+        </>
       )}
     </>
   );

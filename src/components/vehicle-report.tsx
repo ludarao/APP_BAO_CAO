@@ -43,12 +43,18 @@ export function NumberInput({
   onChange,
   invalid,
   onEnter,
+  order,
+  compact,
 }: {
   field: Field;
   value: number | null;
   onChange: (value: number | null) => void;
   invalid?: boolean;
   onEnter?: (input: HTMLInputElement) => void;
+  /** Thứ tự khi bấm Enter (loại xe × 100 + chỉ tiêu). */
+  order?: number;
+  /** Ô gọn trong bảng nhập: không hiện đơn vị. */
+  compact?: boolean;
 }) {
   const [focused, setFocused] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -59,11 +65,16 @@ export function NumberInput({
   const text =
     value == null ? "" : focused ? String(value) : value.toLocaleString("vi-VN");
   return (
-    <div className={`vr-input ${invalid ? "invalid" : ""}`}>
+    <div
+      className={`vr-input ${compact ? "compact" : ""} ${invalid ? "invalid" : ""}`}
+    >
       <input
         ref={ref}
         id={`f-${field.key}`}
         data-entry-input
+        data-order={order}
+        data-vehicle={field.vehicle}
+        data-first={order != null && order % 100 === 0 ? "" : undefined}
         type="text"
         inputMode="numeric"
         autoComplete="off"
@@ -89,7 +100,9 @@ export function NumberInput({
           }
         }}
       />
-      <span className="vr-input-unit">{field.money ? "đ" : field.unit}</span>
+      {!compact && (
+        <span className="vr-input-unit">{field.money ? "đ" : field.unit}</span>
+      )}
     </div>
   );
 }
