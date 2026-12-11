@@ -15,6 +15,7 @@ import {
   AlertCircle,
   AlertTriangle,
   History,
+  Lock,
   RotateCw,
   Table2,
 } from "lucide-react";
@@ -49,6 +50,7 @@ import { api, downloadJson, loadDraft, saveDraft } from "@/lib/client";
 import { withRetry } from "@/lib/retry";
 import type { Assignment, Bootstrap } from "@/lib/types";
 import { Modal } from "./portal";
+import UnitDashboard from "./unit-dashboard";
 type Draft = {
   values: Values;
   notes: { highlights: string; difficulties: string; progress: string };
@@ -74,9 +76,19 @@ export default function Reporter({
   refresh: () => Promise<void>;
   notify: (v: string) => void;
 }) {
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null),
+    [viewId, setViewId] = useState<string | null>(null);
   const assignments = data.assignments || [];
   const active = assignments.find((a) => a.id === selected);
+  if (tab === "stats")
+    return (
+      <UnitDashboard
+        key={viewId ?? "latest"}
+        data={data}
+        initialId={viewId}
+        refresh={refresh}
+      />
+    );
   if (active && tab === "reports")
     return (
       <Entry
@@ -143,9 +155,10 @@ export default function Reporter({
         {assignments.map((a) => {
           const p = a.period,
             due = a.dueAt || p.dueAt;
-          const open =
-            new Date() >= new Date(p.opensAt) &&
-            new Date() <= new Date(a.closesAt || p.closesAt);
+          const closes = a.closesAt || p.closesAt;
+          const notYet = new Date() < new Date(p.opensAt),
+            closed = new Date() > new Date(closes);
+          const open = !notYet && !closed;
           return (
             <article className="card period-card" key={a.id}>
               <div className="row-between">
@@ -161,7 +174,9 @@ export default function Reporter({
                       ? "Đã gửi tạm"
                       : open
                         ? "Đang mở"
-                        : "Chưa mở / Đã khóa"}
+                        : notYet
+                          ? "Chưa mở"
+                          : "Đã khóa"}
                 </span>
               </div>
               <h3>{p.title}</h3>
@@ -191,16 +206,47 @@ export default function Reporter({
                   </div>
                 </div>
               )}
-              <button
-                className="button secondary full"
-                onClick={() => {
-                  setSelected(a.id);
-                  setTab("reports");
-                }}
-              >
-                {a.report ? "Xem và cập nhật báo cáo" : "Mở biểu nhập liệu"}
-                <ArrowRight size={16} />
-              </button>
+              {open ? (
+                <button
+                  className="button secondary full"
+                  onClick={() => {
+                    setSelected(a.id);
+                    setTab("reports");
+                  }}
+                >
+                  {a.report ? "Xem và cập nhật báo cáo" : "Mở biểu nhập liệu"}
+                  <ArrowRight size={16} />
+                </button>
+              ) : closed && a.report ? (
+                <button
+                  className="button secondary full"
+                  onClick={() => {
+                    setViewId(a.id);
+                    setTab("stats");
+                    window.scrollTo({ top: 0 });
+                  }}
+                >
+                  <Lock size={15} />
+                  Kỳ đã khóa · Xem số liệu đã gửi
+                </button>
+              ) : (
+                <button
+                  className="button secondary full locked"
+                  aria-disabled="true"
+                  onClick={() =>
+                    notify(
+                      notYet
+                        ? `Kỳ "${p.title}" chưa mở. Cổng nhập mở lúc ${formatDate(p.opensAt)}.`
+                        : `Kỳ "${p.title}" đã khóa nhận báo cáo từ ${formatDate(closes)}. Liên hệ quản trị viên nếu cần gia hạn.`,
+                    )
+                  }
+                >
+                  <Lock size={15} />
+                  {notYet
+                    ? `Chưa mở · mở lúc ${formatDate(p.opensAt)}`
+                    : "Kỳ đã khóa, không nhận báo cáo"}
+                </button>
+              )}
             </article>
           );
         })}

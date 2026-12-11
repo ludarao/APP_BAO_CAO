@@ -66,7 +66,7 @@ export function NumberInput({
     value == null ? "" : focused ? String(value) : value.toLocaleString("vi-VN");
   return (
     <div
-      className={`vr-input ${compact ? "compact" : ""} ${invalid ? "invalid" : ""}`}
+      className={`vr-input ${compact ? "compact" : ""} ${invalid ? "invalid" : ""} ${value === 0 ? "zero" : value != null ? "filled" : ""}`}
     >
       <input
         ref={ref}
