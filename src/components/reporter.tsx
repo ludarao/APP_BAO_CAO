@@ -32,6 +32,7 @@ import {
   formatRate,
   inspectValues,
   initialValues,
+  phoneSchema,
   kinds,
   reportSchema,
   sections,
@@ -334,7 +335,7 @@ function Entry({
     [conflict, setConflict] = useState(false);
   const latest = useRef(draft),
     importer = useRef<HTMLInputElement>(null),
-    focusNext = useRef<VehicleId | null>(null);
+    focusNext = useRef<{ vehicle: VehicleId; id: string } | null>(null);
   useEffect(() => {
     let alive = true;
     loadDraft<Draft>(key)
@@ -393,14 +394,12 @@ function Entry({
     };
   }, [key, saving]);
   useEffect(() => {
-    // Sau khi Enter ở ô cuối chuyển sang loại xe kế tiếp, đặt con trỏ vào ô đầu.
-    if (focusNext.current === vehicle) {
+    // Trên điện thoại, sau khi chuyển loại xe thì đặt con trỏ vào ô đích.
+    if (focusNext.current?.vehicle === vehicle) {
+      const target = document.getElementById(focusNext.current.id);
       focusNext.current = null;
-      const first = document.querySelector<HTMLInputElement>(
-        `.ent-table [data-vehicle="${vehicle}"][data-first]`,
-      );
-      first?.focus();
-      first?.scrollIntoView({ block: "center", behavior: "smooth" });
+      target?.focus();
+      target?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   }, [vehicle]);
   const check = inspectValues(canonicalValues(draft.values));
@@ -427,26 +426,45 @@ function Entry({
       pending: undefined,
     }));
   };
-  const onEnter = (input: HTMLInputElement) => {
-    // Thứ tự nhập: hết các chỉ tiêu của một loại xe rồi sang loại xe kế tiếp.
+  /**
+   * Di chuyển bằng Enter/Tab theo thứ tự nhập: hết các chỉ tiêu của một loại
+   * xe rồi mới sang loại xe kế tiếp. Trả về false khi không còn ô để đi (Tab
+   * khi đó giữ hành vi mặc định của trình duyệt).
+   */
+  const onEnter = (input: HTMLInputElement, back = false) => {
     const inputs = Array.from(
       document.querySelectorAll<HTMLInputElement>(
         ".ent-table [data-entry-input]",
       ),
     ).sort((x, y) => Number(x.dataset.order) - Number(y.dataset.order));
-    const next = inputs[inputs.indexOf(input) + 1];
-    if (!next) return input.blur();
+    const next = inputs[inputs.indexOf(input) + (back ? -1 : 1)];
+    if (!next) return false;
     const nextVehicle = next.dataset.vehicle as VehicleId;
-    if (next.offsetParent === null && nextVehicle !== vehicle) {
-      // Trên điện thoại chỉ hiện một loại xe: chuyển tab rồi đặt con trỏ.
-      focusNext.current = nextVehicle;
-      setVehicle(nextVehicle);
-      return;
+    if (nextVehicle !== vehicle) setVehicle(nextVehicle);
+    if (next.offsetParent === null) {
+      // Trên điện thoại chỉ hiện một loại xe: chuyển loại xe rồi đặt con trỏ.
+      focusNext.current = { vehicle: nextVehicle, id: next.id };
+      return true;
     }
     next.focus();
     next.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return true;
   };
   const vehicleStatus = (id: VehicleId) => stateOf(draft.values, check, id);
+  // Kiểm tra trước thông tin người nhập để báo lỗi cụ thể thay vì lỗi chung.
+  const phoneCheck = phoneSchema.safeParse(draft.reporterPhone);
+  const phoneError =
+    draft.reporterPhone && !phoneCheck.success
+      ? phoneCheck.error.issues[0].message
+      : "";
+  const contactProblems = [
+    draft.reporterName.trim().length < 2 ? "Nhập họ tên người nhập." : "",
+    !draft.reporterPhone.trim()
+      ? "Nhập số điện thoại người nhập."
+      : phoneError
+        ? `Số điện thoại "${draft.reporterPhone}" chưa đúng: ${phoneError}`
+        : "",
+  ].filter(Boolean);
   async function importDraft(file?: File) {
     if (!file) return;
     if (file.size > 256 * 1024) return notify("File nháp quá lớn.");
@@ -516,11 +534,7 @@ function Entry({
       );
     } catch (e) {
       if ((e as { status?: number }).status === 409) setConflict(true);
-      notify(
-        (e as Error).message.startsWith("[")
-          ? "Hãy kiểm tra tên, số điện thoại và dữ liệu trước khi gửi."
-          : (e as Error).message,
-      );
+      notify(submitError(e));
     } finally {
       setBusy(false);
     }
@@ -846,7 +860,10 @@ function Entry({
                 value={draft.reporterPhone}
                 onChange={(e) => change({ reporterPhone: e.target.value })}
                 placeholder="09xxxxxxxx"
+                aria-invalid={!!phoneError}
+                className={phoneError ? "input-error" : ""}
               />
+              {phoneError && <small className="field-error">{phoneError}</small>}
             </label>
           </div>
         </div>
@@ -899,6 +916,17 @@ function Entry({
             {p.title} · {draft.reporterName || "Chưa có tên người nhập"} ·{" "}
             {draft.reporterPhone || "Chưa có số điện thoại"}
           </p>
+          {!!contactProblems.length && (
+            <div className="alert danger">
+              <AlertCircle size={18} />
+              <div>
+                <strong>Chưa gửi được: cần sửa thông tin người nhập</strong>
+                {contactProblems.map((m) => (
+                  <p key={m}>{m}</p>
+                ))}
+              </div>
+            </div>
+          )}
           {!check.complete && (
             <div className="alert warning">
               <AlertCircle size={18} />
@@ -939,7 +967,7 @@ function Entry({
             </button>
             <button
               className="button"
-              disabled={busy || !check.complete}
+              disabled={busy || !check.complete || !!contactProblems.length}
               onClick={() => submit("COMPLETE")}
             >
               <Send size={17} />
@@ -1030,7 +1058,7 @@ function SectionRows({
   values: Values;
   check: ReturnType<typeof inspectValues>;
   setValue: (key: string, value: number | null) => void;
-  onEnter: (input: HTMLInputElement) => void;
+  onEnter: (input: HTMLInputElement, back?: boolean) => boolean;
 }) {
   const metrics = fields.filter(
     (f) => f.vehicle === "oto" && f.section === section.id,
@@ -1130,4 +1158,24 @@ function SectionRows({
       )}
     </>
   );
+}
+
+/** Lỗi gửi dễ hiểu: lỗi kiểm tra dữ liệu (zod) hiện đúng thông điệp của ô sai. */
+function submitError(e: unknown) {
+  const issues = (e as { issues?: { path: PropertyKey[]; message: string }[] })
+    .issues;
+  if (issues?.length) {
+    const first = issues[0];
+    const field = String(first.path[0] ?? "");
+    const label =
+      field === "reporterPhone"
+        ? "Số điện thoại"
+        : field === "reporterName"
+          ? "Họ tên người nhập"
+          : field === "values"
+            ? "Số liệu"
+            : "";
+    return `Chưa gửi được. ${label ? `${label}: ` : ""}${first.message}`;
+  }
+  return (e as Error).message || "Chưa gửi được báo cáo, hãy thử lại.";
 }

@@ -164,10 +164,15 @@ export function formatRate(value: number | null) {
 
 export const phoneSchema = z
   .string()
-  .trim()
-  .regex(
-    /^(?:0[0-9]{9}|\+84[0-9]{9})$/,
-    "Số điện thoại gồm 10 số bắt đầu bằng 0 hoặc +84.",
+  // Cho phép gõ có dấu cách, chấm, gạch: "0912 345 678" → "0912345678".
+  .transform((v) => v.trim().replace(/[\s.\-()]/g, ""))
+  .pipe(
+    z
+      .string()
+      .regex(
+        /^(?:0[0-9]{9}|\+84[0-9]{9})$/,
+        "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0 (hoặc +84).",
+      ),
   );
 export const notesSchema = z.object({
   highlights: z.string().max(5000),
