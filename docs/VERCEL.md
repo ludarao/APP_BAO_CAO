@@ -22,7 +22,14 @@ Build mặc định của project giữ nguyên `npm run build`. Deployment kh�
 npm run db:generate && npm run db:migrate && npm run db:seed && npm run build
 ```
 
-Các deployment thường dùng `npm run build`, không tự seed lại tài khoản hoặc tự sửa schema. Với thay đổi schema sau này, chạy migration trong một deployment quản trị có chủ đích hoặc từ môi trường quản trị có direct URL hợp lệ.
+Các deployment thường dùng `npm run build` và không tự seed lại tài khoản.
+
+Từ 11/12/2026, `npm run build` gọi `scripts/migrate-on-deploy.mjs` trước `next build`:
+
+- **Production** (`VERCEL_ENV=production`, tức khi merge vào `main`): chạy `prisma migrate deploy` bằng `DIRECT_URL` hoặc `DATABASE_URL`. Migration lỗi hoặc thiếu URL thì build dừng, Vercel giữ bản đang chạy.
+- **Preview và local:** bỏ qua migration, vì Preview dùng chung database với Production.
+
+Migration mới phải tương thích với mã cũ, nghĩa là chỉ thêm bảng, cột có giá trị mặc định hoặc chỉ mục, vì mã cũ vẫn phục vụ trong lúc build. Thay đổi phá vỡ tương thích (xóa hoặc đổi tên cột) phải chia làm nhiều lần deploy.
 
 Vercel có thể không cho kéo giá trị Sensitive về local; `vercel env pull` khi đó để placeholder hoặc giữ giá trị cũ. Không dùng placeholder làm URL migration. Không tắt bảo vệ Sensitive để lấy mật khẩu database.
 
