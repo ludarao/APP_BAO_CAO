@@ -50,7 +50,7 @@ export function NumberInput({
   value: number | null;
   onChange: (value: number | null) => void;
   invalid?: boolean;
-  onEnter?: (input: HTMLInputElement) => void;
+  onEnter?: (input: HTMLInputElement, back?: boolean) => boolean | void;
   /** Thứ tự khi bấm Enter (loại xe × 100 + chỉ tiêu). */
   order?: number;
   /** Ô gọn trong bảng nhập: không hiện đơn vị. */
@@ -96,7 +96,12 @@ export function NumberInput({
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
-            onEnter?.(e.currentTarget);
+            if (onEnter?.(e.currentTarget, e.shiftKey) === false)
+              e.currentTarget.blur();
+          } else if (e.key === "Tab" && order != null && onEnter) {
+            // Tab đi theo cùng thứ tự với Enter (hết một loại xe rồi mới sang
+            // loại khác); ở ô cuối để trình duyệt chuyển sang phần ghi chú.
+            if (onEnter(e.currentTarget, e.shiftKey)) e.preventDefault();
           }
         }}
       />

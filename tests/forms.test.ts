@@ -110,3 +110,13 @@ describe("Thời hạn và định danh", () => {
     ).toBe(true);
   });
 });
+describe("Số điện thoại người nhập", () => {
+  it("chuẩn hóa dấu cách/chấm và từ chối số thiếu chữ số", async () => {
+    const { phoneSchema } = await import("../src/lib/forms");
+    expect(phoneSchema.parse(" 0912 345.678 ")).toBe("0912345678");
+    expect(phoneSchema.parse("+84912345678")).toBe("+84912345678");
+    const short = phoneSchema.safeParse("096995922");
+    expect(short.success).toBe(false);
+    expect(short.error?.issues[0].message).toContain("10 chữ số");
+  });
+});

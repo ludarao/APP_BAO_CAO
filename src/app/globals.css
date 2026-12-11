@@ -4372,3 +4372,18 @@ tbody tr:hover {
 .info-strip p {
   color: var(--muted) !important;
 }
+
+/* Lỗi nhập thông tin người gửi */
+.input-error {
+  border-color: var(--bad) !important;
+  background: var(--bad-soft);
+}
+.field-error {
+  color: var(--bad) !important;
+  font-weight: 500;
+}
+.alert.danger {
+  background: var(--bad-soft);
+  border-color: #fecdca;
+  color: #b42318;
+}
