@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
 import {
+  ArrowDown,
   ArrowDownToLine,
+  ArrowUp,
+  ArrowUpDown,
   BarChart3,
   Building2,
   RotateCw,
@@ -12,11 +15,11 @@ import {
   fieldKey,
   formatDate,
   formatDay,
+  formatMoneyShort,
   formatNumber,
   formatRate,
   vehicles,
   type Field,
-  type MetricId,
   type Values,
   type VehicleId,
 } from "@/lib/forms";
@@ -26,6 +29,16 @@ import {
   VehicleIcon,
   allVehicleValues,
 } from "./vehicle-report";
+import {
+  RankingChart,
+  VehicleBars,
+  columnValue,
+  formatColumn,
+  fullColumn,
+  isRate,
+  unitColumns,
+  type ColumnId,
+} from "./unit-ranking";
 type Metric = Field & {
   value: number | null;
   contributors: number;
@@ -60,25 +73,6 @@ interface Summary {
     };
   };
 }
-const unitColumns: {
-  id: MetricId | "total" | "dvcRate" | "vneidRate";
-  label: string;
-}[] = [
-  { id: "total", label: "Tổng HS" },
-  { id: "dkm", label: "ĐKM" },
-  { id: "sangten", label: "Sang tên" },
-  { id: "capdoi", label: "Cấp đổi/lại" },
-  { id: "thuhoi", label: "Thu hồi" },
-  { id: "toantrinh", label: "Toàn trình" },
-  { id: "sohoa", label: "Số hóa" },
-  { id: "lephi", label: "Lệ phí (đ)" },
-  { id: "dvc", label: "DVC" },
-  { id: "dvcRate", label: "Tỷ lệ DVC" },
-  { id: "vneid", label: "VNeID" },
-  { id: "vneidRate", label: "Tỷ lệ VNeID" },
-  { id: "xp_th", label: "XP · TH" },
-  { id: "xp_tien", label: "XP · Tiền (đ)" },
-];
 export default function Analytics({
   data,
   notify,
@@ -92,7 +86,16 @@ export default function Analytics({
     [vehicle, setVehicle] = useState<VehicleId | "all">("all"),
     [result, setResult] = useState<Summary | null>(null),
     [loading, setLoading] = useState(false),
-    [revision, setRevision] = useState(0);
+    [revision, setRevision] = useState(0),
+    [sortKey, setSortKey] = useState<ColumnId>("total"),
+    [desc, setDesc] = useState(true);
+  const sortBy = (id: ColumnId) => {
+    if (id === sortKey) setDesc(!desc);
+    else {
+      setSortKey(id);
+      setDesc(true);
+    }
+  };
   useEffect(() => {
     if (!periodId) return;
     let alive = true;
@@ -125,19 +128,19 @@ export default function Analytics({
     0,
     ...(result?.metrics || []).map((f) => f.missing),
   );
-  const unitValue = (
-    values: Values,
-    v: VehicleId | "all",
-    id: (typeof unitColumns)[number]["id"],
-  ) => {
-    const source = v === "all" ? allVehicleValues(values) : values;
-    const vid = v === "all" ? "oto" : v;
-    const d = derived(source, vid);
-    if (id === "total") return formatNumber(d.total);
-    if (id === "dvcRate") return formatRate(d.dvcRate);
-    if (id === "vneidRate") return formatRate(d.vneidRate);
-    return formatNumber(source[fieldKey(vid, id)]);
-  };
+  // Sắp xếp đơn vị theo cột đang chọn; ô trống luôn nằm cuối.
+  const sortedRows = [...(result?.rows || [])]
+    .map((r) => ({ ...r, sortValue: columnValue(r.values, vehicle, sortKey) }))
+    .sort((a, b) => {
+      if (a.sortValue == null) return b.sortValue == null ? 0 : 1;
+      if (b.sortValue == null) return -1;
+      return desc ? b.sortValue - a.sortValue : a.sortValue - b.sortValue;
+    });
+  const sortLabel = unitColumns.find((c) => c.id === sortKey)!.long;
+  const vehicleLabel =
+    vehicle === "all"
+      ? "cộng 4 loại xe"
+      : vehicles.find((v) => v.id === vehicle)!.name;
   return (
     <>
       <div className="page-heading">
@@ -242,53 +245,70 @@ export default function Analytics({
                 {drafts ? "Gồm cả bản gửi tạm" : "Chỉ bản đã nộp đủ"}
               </span>
             </div>
-            <div className="stats five">
-              {[
-                { label: "Đơn vị được chọn", value: result.stats.assigned },
-                { label: "Đã nộp đủ", value: result.stats.complete },
-                { label: "Đã gửi tạm", value: result.stats.draft },
-                { label: "Chưa gửi", value: result.stats.empty },
-                { label: "Nguồn tính tổng", value: result.sources.length },
-              ].map((s) => (
-                <div className="card stat-card" key={s.label}>
-                  <span>{s.label}</span>
-                  <strong>{s.value}</strong>
+            <div className="admin-kpis">
+              <div className="admin-kpi progress-kpi">
+                <span>Tiến độ nộp</span>
+                <strong>
+                  {result.stats.complete}
+                  <small>/{result.stats.assigned} nộp đủ</small>
+                </strong>
+                <div
+                  className="progress-split"
+                  role="img"
+                  aria-label={`${result.stats.complete} nộp đủ, ${result.stats.draft} gửi tạm, ${result.stats.empty} chưa gửi`}
+                >
+                  {[
+                    ["ok", result.stats.complete],
+                    ["draft", result.stats.draft],
+                    ["none", result.stats.empty],
+                  ].map(([k, n]) =>
+                    Number(n) ? (
+                      <i
+                        key={k}
+                        className={String(k)}
+                        style={{ flexGrow: Number(n) }}
+                      />
+                    ) : null,
+                  )}
                 </div>
-              ))}
-            </div>
-            <div className="indicator-highlights five">
+                <small>
+                  {result.stats.draft} gửi tạm · {result.stats.empty} chưa gửi
+                </small>
+              </div>
               {[
                 {
                   label: "Tổng hồ sơ",
                   value: formatNumber(overall.total),
-                  text: "ĐKM + Sang tên + Cấp đổi, cấp lại + Thu hồi",
+                  text: "ĐKM, sang tên, cấp đổi, thu hồi",
                 },
                 {
                   label: "Lệ phí",
-                  value: formatNumber(all[fieldKey("oto", "lephi")]),
-                  text: "Đồng · 4 loại xe",
+                  value: formatMoneyShort(all[fieldKey("oto", "lephi")]),
+                  title: `${formatNumber(all[fieldKey("oto", "lephi")])} đồng`,
+                  text: "đồng · 4 loại xe",
                 },
                 {
-                  label: "Tỷ lệ dịch vụ công",
+                  label: "Tỷ lệ DVC",
                   value: formatRate(overall.dvcRate),
-                  text: `${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp DVC`,
+                  text: `${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp`,
                 },
                 {
-                  label: "Tỷ lệ đánh giá VNeID",
+                  label: "Tỷ lệ VNeID",
                   value: formatRate(overall.vneidRate),
                   text: `${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`,
                 },
                 {
                   label: "Xử phạt",
                   value: formatNumber(all[fieldKey("oto", "xp_th")]),
-                  text: `Trường hợp · ${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`,
+                  title: `${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`,
+                  text: `trường hợp · ${formatMoneyShort(all[fieldKey("oto", "xp_tien")])} đ`,
                 },
               ].map((c) => (
-                <article className="card indicator-card" key={c.label}>
-                  <h3>{c.label}</h3>
+                <div className="admin-kpi" key={c.label} title={c.title}>
+                  <span>{c.label}</span>
                   <strong>{c.value}</strong>
                   <small>{c.text}</small>
-                </article>
+                </div>
               ))}
             </div>
             {!!result.excluded.length && (
@@ -357,6 +377,84 @@ export default function Analytics({
                 )}
               </section>
             )}
+            {!unitId && !!result.rows.length && (
+              <section className="card compare-card">
+                <div className="compare-head">
+                  <div>
+                    <h2>So sánh các đơn vị</h2>
+                    <p>
+                      Xếp hạng theo <strong>{sortLabel}</strong> ·{" "}
+                      {vehicleLabel}. Bấm tên đơn vị để xem chi tiết.
+                    </p>
+                  </div>
+                  <div className="compare-controls">
+                    <label>
+                      Chỉ tiêu
+                      <select
+                        value={sortKey}
+                        onChange={(e) => {
+                          setSortKey(e.target.value as ColumnId);
+                          setDesc(true);
+                        }}
+                      >
+                        {unitColumns.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.long}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      className="button secondary small"
+                      onClick={() => setDesc(!desc)}
+                      title="Đổi chiều sắp xếp"
+                    >
+                      {desc ? <ArrowDown size={15} /> : <ArrowUp size={15} />}
+                      {desc ? "Cao → thấp" : "Thấp → cao"}
+                    </button>
+                  </div>
+                </div>
+                <div className="segmented vr-filter">
+                  <button
+                    className={vehicle === "all" ? "selected" : ""}
+                    onClick={() => setVehicle("all")}
+                  >
+                    Cộng 4 loại xe
+                  </button>
+                  {vehicles.map((v) => (
+                    <button
+                      key={v.id}
+                      className={vehicle === v.id ? "selected" : ""}
+                      onClick={() => setVehicle(v.id)}
+                    >
+                      <VehicleIcon id={v.id} size={14} /> {v.name}
+                    </button>
+                  ))}
+                </div>
+                <div className="compare-grid">
+                  <div>
+                    <h3>Xếp hạng đơn vị</h3>
+                    <RankingChart
+                      rows={result.rows}
+                      totals={totals}
+                      vehicle={vehicle}
+                      column={sortKey}
+                      desc={desc}
+                      onPick={setUnit}
+                    />
+                  </div>
+                  <div>
+                    <h3>Theo loại xe · toàn bộ</h3>
+                    <VehicleBars
+                      totals={totals}
+                      column={sortKey}
+                      vehicle={vehicle}
+                      onPick={setVehicle}
+                    />
+                  </div>
+                </div>
+              </section>
+            )}
             <section className="card analytics-table">
               <div className="table-title">
                 <div>
@@ -378,41 +476,55 @@ export default function Analytics({
                   <div>
                     <h2>Chi tiết từng đơn vị</h2>
                     <p>
-                      {result.rows.length} đơn vị có số liệu · bố cục giống
-                      file Excel tổng hợp
+                      {result.rows.length} đơn vị có số liệu · {vehicleLabel} ·
+                      bấm tiêu đề cột để sắp xếp
                     </p>
                   </div>
-                </div>
-                <div className="segmented vr-filter">
-                  <button
-                    className={vehicle === "all" ? "selected" : ""}
-                    onClick={() => setVehicle("all")}
-                  >
-                    Cộng 4 loại xe
-                  </button>
-                  {vehicles.map((v) => (
-                    <button
-                      key={v.id}
-                      className={vehicle === v.id ? "selected" : ""}
-                      onClick={() => setVehicle(v.id)}
-                    >
-                      <VehicleIcon id={v.id} size={14} /> {v.name}
-                    </button>
-                  ))}
                 </div>
                 <div className="vr-matrix vr-unit-table">
                   <table>
                     <thead>
                       <tr>
+                        <th className="rank-col">#</th>
                         <th>Đơn vị</th>
-                        {unitColumns.map((c) => (
-                          <th key={c.id}>{c.label}</th>
-                        ))}
+                        {unitColumns.map((c) => {
+                          const active = c.id === sortKey;
+                          return (
+                            <th
+                              key={c.id}
+                              aria-sort={
+                                active
+                                  ? desc
+                                    ? "descending"
+                                    : "ascending"
+                                  : "none"
+                              }
+                            >
+                              <button
+                                className={`sort-head ${active ? "active" : ""}`}
+                                onClick={() => sortBy(c.id)}
+                                title={`Sắp xếp theo ${c.long}`}
+                              >
+                                {c.label}
+                                {active ? (
+                                  desc ? (
+                                    <ArrowDown size={13} />
+                                  ) : (
+                                    <ArrowUp size={13} />
+                                  )
+                                ) : (
+                                  <ArrowUpDown size={13} />
+                                )}
+                              </button>
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
                     <tbody>
-                      {result.rows.map((r) => (
+                      {sortedRows.map((r, i) => (
                         <tr key={r.unitId}>
+                          <td className="rank-col">{i + 1}</td>
                           <td>
                             <button
                               className="link-button"
@@ -424,28 +536,37 @@ export default function Analytics({
                               <small className="text-amber"> · gửi tạm</small>
                             )}
                           </td>
-                          {unitColumns.map((c) => (
-                            <td
-                              key={c.id}
-                              className={
-                                c.id === "total" || c.id.endsWith("Rate")
-                                  ? "derived-cell"
-                                  : ""
-                              }
-                            >
-                              {unitValue(r.values, vehicle, c.id)}
-                            </td>
-                          ))}
+                          {unitColumns.map((c) => {
+                            const v = columnValue(r.values, vehicle, c.id);
+                            return (
+                              <td
+                                key={c.id}
+                                title={fullColumn(c.id, v)}
+                                className={[
+                                  c.id === "total" || isRate(c.id)
+                                    ? "derived-cell"
+                                    : "",
+                                  c.id === sortKey ? "sorted" : "",
+                                ].join(" ")}
+                              >
+                                {formatColumn(c.id, v)}
+                              </td>
+                            );
+                          })}
                         </tr>
                       ))}
                       {!!result.rows.length && (
                         <tr className="derived">
+                          <td className="rank-col" />
                           <td>Tổng cộng</td>
-                          {unitColumns.map((c) => (
-                            <td key={c.id}>
-                              {unitValue(totals, vehicle, c.id)}
-                            </td>
-                          ))}
+                          {unitColumns.map((c) => {
+                            const v = columnValue(totals, vehicle, c.id);
+                            return (
+                              <td key={c.id} title={fullColumn(c.id, v)}>
+                                {formatColumn(c.id, v)}
+                              </td>
+                            );
+                          })}
                         </tr>
                       )}
                     </tbody>
@@ -455,8 +576,9 @@ export default function Analytics({
                   <div className="empty">Chưa có đơn vị nộp số liệu.</div>
                 )}
                 <div className="table-footer">
-                  Tổng cộng loại trừ đơn vị con đã được cấp trên báo cáo gộp.
-                  Tổng hồ sơ và tỷ lệ được tính tự động.
+                  Tiền viết gọn (tr = triệu, tỷ = tỷ đồng); rê chuột vào ô để
+                  xem số đầy đủ, hoặc xuất Excel. Tổng cộng loại trừ đơn vị con
+                  đã được cấp trên báo cáo gộp.
                 </div>
               </section>
             )}

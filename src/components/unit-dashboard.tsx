@@ -7,6 +7,7 @@ import {
   formatDate,
   formatDay,
   formatNumber,
+  formatMoneyShort,
   formatRate,
 } from "@/lib/forms";
 import type { Assignment, Bootstrap } from "@/lib/types";
@@ -31,13 +32,7 @@ function summary(a: Assignment) {
     vneid: all[fieldKey("oto", "vneid")] ?? 0,
   };
 }
-function money(value: number) {
-  if (value >= 1e9)
-    return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
-  if (value >= 1e6)
-    return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
-  return value.toLocaleString("vi-VN");
-}
+const money = (value: number) => formatMoneyShort(value);
 /** Nhãn thay đổi so với kỳ trước; null khi không so sánh được. */
 function Delta({
   now,
