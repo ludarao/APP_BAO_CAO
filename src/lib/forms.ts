@@ -156,6 +156,15 @@ export function derived(values: Values, vehicle: VehicleId) {
 export function formatNumber(value: number | null | undefined) {
   return value == null ? "—" : value.toLocaleString("vi-VN");
 }
+/** Tiền viết gọn: 16.700.000 → "16,7 tr", 2.300.000.000 → "2,3 tỷ". */
+export function formatMoneyShort(value: number | null | undefined) {
+  if (value == null) return "—";
+  if (Math.abs(value) >= 1e9)
+    return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
+  if (Math.abs(value) >= 1e6)
+    return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
+  return value.toLocaleString("vi-VN");
+}
 export function formatRate(value: number | null) {
   return value == null
     ? "—"
