@@ -173,11 +173,13 @@ export default function Portal() {
     : ([
         ["dashboard", "Tổng quan", LayoutDashboard],
         ["reports", "Nhập báo cáo", ClipboardList],
+        ["stats", "Số liệu đơn vị", BarChart3],
       ] as const);
   const titles: Record<string, string> = {
     dashboard: "Tổng quan",
     analytics: "Số liệu tổng hợp",
     reports: admin ? "Theo dõi báo cáo" : "Nhập báo cáo",
+    stats: "Số liệu đơn vị",
     units: "Đơn vị & tài khoản",
     periods: "Quản lý kỳ báo cáo",
     audit: "Nhật ký hệ thống",

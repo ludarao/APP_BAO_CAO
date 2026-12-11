@@ -44,6 +44,7 @@ export async function syncSchedules(
             )
               continue;
             if (
+              old.title === plan.title &&
               old.startAt.getTime() === plan.startAt.getTime() &&
               old.endAt.getTime() === plan.endAt.getTime() &&
               old.opensAt.getTime() === plan.opensAt.getTime() &&

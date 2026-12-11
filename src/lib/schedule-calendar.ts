@@ -113,6 +113,8 @@ function monthDataRange(
     endAt: new Date(last + DAY - VN - 1),
     custom,
     label: `${dm(first)}–${dm(last)}/${ey}`,
+    /** Kỳ mang tên tháng cuối của khoảng số liệu, ví dụ 15/11–14/12 là tháng 12. */
+    month: `${em + 1}/${ey}`,
   };
 }
 export function plannedPeriods(
@@ -144,18 +146,20 @@ export function plannedPeriods(
     let startAt = new Date(start.getTime() - VN),
       endAt = new Date(boundary.getTime() - VN - 1);
     const lastDay = new Date(boundary.getTime() - DAY);
-    let range = "";
+    let range = "",
+      monthLabel = `${start.getUTCMonth() + 1}/${start.getUTCFullYear()}`;
     if (rule.kind === "MONTH") {
       const data = monthDataRange(rule, start, boundary);
       startAt = data.startAt;
       endAt = data.endAt;
       range = data.custom ? ` (${data.label})` : "";
+      monthLabel = data.month;
     }
     const label =
       rule.kind === "WEEK"
         ? `${start.getUTCDate()}/${start.getUTCMonth() + 1}${start.getUTCFullYear() !== lastDay.getUTCFullYear() ? `/${start.getUTCFullYear()}` : ""}–${lastDay.getUTCDate()}/${lastDay.getUTCMonth() + 1}/${lastDay.getUTCFullYear()}`
         : rule.kind === "MONTH"
-          ? `${start.getUTCMonth() + 1}/${start.getUTCFullYear()}`
+          ? monthLabel
           : rule.kind === "QUARTER"
             ? `${Math.floor(start.getUTCMonth() / 3) + 1}/${start.getUTCFullYear()}`
             : rule.kind === "HALF_YEAR"

@@ -124,7 +124,7 @@ describe("Khoảng số liệu kỳ tháng", () => {
     )[0];
     expect(p.startAt.toISOString()).toBe("2026-12-14T17:00:00.000Z");
     expect(p.endAt.toISOString()).toBe("2027-01-14T16:59:59.999Z");
-    expect(p.title).toBe("Báo cáo tháng 12/2026 (15/12–14/1/2027)");
+    expect(p.title).toBe("Báo cáo tháng 1/2027 (15/12–14/1/2027)");
   });
   it("ngày 31 lùi về cuối tháng 2 và kiểm tra cấu hình sai", () => {
     const p = plannedPeriods(
