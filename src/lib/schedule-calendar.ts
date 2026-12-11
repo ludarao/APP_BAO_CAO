@@ -13,7 +13,22 @@ export const scheduleSchema = z
     closesTime: time,
     dueAfterDays: z.number().int().min(0).max(31),
     closeAfterDays: z.number().int().min(0).max(62),
+    dataStartDay: z.number().int().min(1).max(31).default(1),
+    dataEndDay: z.number().int().min(1).max(31).default(31),
+    dataEndInOpenMonth: z.boolean().default(false),
   })
+  .refine(
+    (r) => r.dataEndInOpenMonth || r.dataEndDay >= r.dataStartDay,
+    "Ngày kết thúc khoảng số liệu phải sau ngày bắt đầu.",
+  )
+  .refine(
+    (r) => !r.dataEndInOpenMonth || r.dataEndDay < r.dataStartDay,
+    "Khoảng số liệu kéo sang tháng mở cổng phải kết thúc trước ngày bắt đầu của tháng đó, để các kỳ không chồng nhau.",
+  )
+  .refine(
+    (r) => !r.dataEndInOpenMonth || r.dataEndDay < r.openingDay,
+    "Khoảng số liệu phải kết thúc trước ngày mở cổng.",
+  )
   .refine(
     (r) => r.kind !== "WEEK" || r.openingDay <= 7,
     "Ngày mở báo cáo tuần phải từ thứ Hai đến Chủ nhật.",
@@ -28,7 +43,7 @@ export const scheduleSchema = z
       r.dueAfterDays * 1440 + minutes(r.dueTime),
     "Thời điểm khóa phải sau hạn nộp.",
   );
-export type ScheduleRule = z.infer<typeof scheduleSchema> & {
+export type ScheduleRule = z.input<typeof scheduleSchema> & {
   effectiveFrom: string | Date;
 };
 export function minutes(value: string) {
@@ -70,6 +85,36 @@ function cycleStart(now: Date, kind: Kind) {
     ),
   );
 }
+const daysIn = (y: number, m: number) =>
+  new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+/** Khoảng số liệu kỳ tháng theo cấu hình; ngày 29–31 lùi về cuối tháng nếu tháng không có ngày đó. */
+function monthDataRange(
+  rule: ScheduleRule,
+  monthStart: Date,
+  openMonth: Date,
+) {
+  const sy = monthStart.getUTCFullYear(),
+    sm = monthStart.getUTCMonth();
+  const startDay = Math.min(rule.dataStartDay ?? 1, daysIn(sy, sm));
+  const endMonth = rule.dataEndInOpenMonth ? openMonth : monthStart;
+  const ey = endMonth.getUTCFullYear(),
+    em = endMonth.getUTCMonth();
+  const endDay = Math.min(rule.dataEndDay ?? 31, daysIn(ey, em));
+  const first = Date.UTC(sy, sm, startDay),
+    last = Date.UTC(ey, em, endDay);
+  const custom =
+    startDay !== 1 || !!rule.dataEndInOpenMonth || endDay !== daysIn(sy, sm);
+  const dm = (t: number) => {
+    const d = new Date(t);
+    return `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
+  };
+  return {
+    startAt: new Date(first - VN),
+    endAt: new Date(last + DAY - VN - 1),
+    custom,
+    label: `${dm(first)}–${dm(last)}/${ey}`,
+  };
+}
 export function plannedPeriods(
   rule: ScheduleRule,
   now = new Date(),
@@ -96,9 +141,16 @@ export function plannedPeriods(
     const opensAt = new Date(openDay + minutes(rule.opensTime) * 60000);
     if (opensAt < new Date(rule.effectiveFrom) || opensAt.getTime() > limit)
       continue;
-    const startAt = new Date(start.getTime() - VN),
+    let startAt = new Date(start.getTime() - VN),
       endAt = new Date(boundary.getTime() - VN - 1);
     const lastDay = new Date(boundary.getTime() - DAY);
+    let range = "";
+    if (rule.kind === "MONTH") {
+      const data = monthDataRange(rule, start, boundary);
+      startAt = data.startAt;
+      endAt = data.endAt;
+      range = data.custom ? ` (${data.label})` : "";
+    }
     const label =
       rule.kind === "WEEK"
         ? `${start.getUTCDate()}/${start.getUTCMonth() + 1}${start.getUTCFullYear() !== lastDay.getUTCFullYear() ? `/${start.getUTCFullYear()}` : ""}–${lastDay.getUTCDate()}/${lastDay.getUTCMonth() + 1}/${lastDay.getUTCFullYear()}`
@@ -112,7 +164,7 @@ export function plannedPeriods(
     result.push({
       autoKey: `${rule.kind}:${start.toISOString().slice(0, 10)}`,
       kind: rule.kind,
-      title: `Báo cáo ${kinds[rule.kind].toLowerCase()} ${label}`,
+      title: `Báo cáo ${kinds[rule.kind].toLowerCase()} ${label}${range}`,
       startAt,
       endAt,
       opensAt,

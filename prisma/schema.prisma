@@ -173,6 +173,11 @@ model ReportingSchedule {
   closesTime     String   @default("17:00")
   dueAfterDays   Int      @default(0)
   closeAfterDays Int      @default(0)
+  /// Khoảng số liệu của kỳ tháng: từ ngày dataStartDay của tháng trước tháng mở cổng
+  /// đến hết ngày dataEndDay (của tháng trước, hoặc của tháng mở cổng nếu dataEndInOpenMonth).
+  dataStartDay       Int     @default(1)
+  dataEndDay         Int     @default(31)
+  dataEndInOpenMonth Boolean @default(false)
   effectiveFrom  DateTime @default(now())
   updatedAt      DateTime @updatedAt
 }

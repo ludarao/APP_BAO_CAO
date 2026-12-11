@@ -25,13 +25,16 @@ export async function syncSchedules(
       for (const rule of rules)
         for (const plan of plannedPeriods(rule as ScheduleRule, now)) {
           if (plan.closesAt < now) continue;
-          const old = existing.find(
-            (p) =>
-              p.autoKey === plan.autoKey ||
-              (p.kind === plan.kind &&
+          // Ưu tiên kỳ tự động cùng autoKey; chỉ khi chưa có mới coi kỳ tạo tay
+          // trùng khoảng số liệu là đã có (để không tạo trùng).
+          const old =
+            existing.find((p) => p.autoKey === plan.autoKey) ||
+            existing.find(
+              (p) =>
+                p.kind === plan.kind &&
                 formatDay(p.startAt) === formatDay(plan.startAt) &&
-                formatDay(p.endAt) === formatDay(plan.endAt)),
-          );
+                formatDay(p.endAt) === formatDay(plan.endAt),
+            );
           if (old) {
             if (
               !old.autoKey ||
@@ -41,6 +44,8 @@ export async function syncSchedules(
             )
               continue;
             if (
+              old.startAt.getTime() === plan.startAt.getTime() &&
+              old.endAt.getTime() === plan.endAt.getTime() &&
               old.opensAt.getTime() === plan.opensAt.getTime() &&
               old.dueAt.getTime() === plan.dueAt.getTime() &&
               old.closesAt.getTime() === plan.closesAt.getTime()
@@ -58,6 +63,9 @@ export async function syncSchedules(
             await tx.period.update({
               where: { id: old.id },
               data: {
+                title: plan.title,
+                startAt: plan.startAt,
+                endAt: plan.endAt,
                 opensAt: plan.opensAt,
                 dueAt: plan.dueAt,
                 closesAt: plan.closesAt,

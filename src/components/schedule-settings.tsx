@@ -3,7 +3,21 @@ import { useEffect, useState } from "react";
 import { CalendarClock, Save } from "lucide-react";
 import { api } from "@/lib/client";
 import { REPORT_KIND } from "@/lib/forms";
-import type { ScheduleRule } from "@/lib/schedule-calendar";
+import {
+  plannedPeriods,
+  scheduleSchema,
+  type ScheduleRule,
+} from "@/lib/schedule-calendar";
+
+const vnTime = (d: Date) =>
+  d.toLocaleString("vi-VN", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    hour: "2-digit",
+    minute: "2-digit",
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  });
 export default function ScheduleSettings({
   notify,
   done,
@@ -21,6 +35,16 @@ export default function ScheduleSettings({
   }, [notify]);
   const kind = REPORT_KIND;
   const rule = rules.find((r) => r.kind === kind);
+  const check = rule ? scheduleSchema.safeParse(rule) : null;
+  const problem = check && !check.success ? check.error.issues[0].message : "";
+  const next =
+    rule && !problem
+      ? plannedPeriods(
+          { ...rule, enabled: true, effectiveFrom: new Date() },
+          new Date(),
+          400,
+        )[0]
+      : undefined;
   const update = (patch: Partial<ScheduleRule>) =>
     setRules((rows) =>
       rows.map((r) => (r.kind === kind ? { ...r, ...patch } : r)),
@@ -28,6 +52,7 @@ export default function ScheduleSettings({
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!rule) return;
+    if (problem) return notify(problem);
     setBusy(true);
     try {
       const result = await api("/api/admin/schedules", {
@@ -129,6 +154,70 @@ export default function ScheduleSettings({
               />
             </label>
           </div>
+          <fieldset className="data-range">
+            <legend>Khoảng số liệu của mỗi kỳ</legend>
+            <div className="form-grid">
+              <label>
+                Từ ngày (của tháng trước)
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  required
+                  value={rule.dataStartDay ?? 1}
+                  onChange={(e) =>
+                    update({ dataStartDay: Number(e.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                Đến hết ngày
+                <span className="inline-fields">
+                  <input
+                    type="number"
+                    min={1}
+                    max={31}
+                    required
+                    value={rule.dataEndDay ?? 31}
+                    onChange={(e) =>
+                      update({ dataEndDay: Number(e.target.value) })
+                    }
+                  />
+                  <select
+                    value={rule.dataEndInOpenMonth ? "open" : "previous"}
+                    onChange={(e) =>
+                      update({ dataEndInOpenMonth: e.target.value === "open" })
+                    }
+                  >
+                    <option value="previous">của tháng trước</option>
+                    <option value="open">của tháng mở cổng</option>
+                  </select>
+                </span>
+              </label>
+            </div>
+            <small>
+              Trọn tháng trước: từ ngày 1 đến ngày 31 “của tháng trước” (tháng
+              ngắn hơn tự lùi về ngày cuối tháng). Chọn “của tháng mở cổng” để
+              lấy số liệu lệch tháng, ví dụ từ 6 tháng trước đến hết 5 tháng này;
+              ngày kết thúc phải trước ngày mở cổng.
+            </small>
+          </fieldset>
+          {problem ? (
+            <p className="form-error">{problem}</p>
+          ) : (
+            next && (
+              <div className="schedule-preview">
+                <strong>Kỳ kế tiếp sẽ tạo:</strong> {next.title}
+                <span>
+                  Số liệu {vnTime(next.startAt)} → {vnTime(next.endAt)}
+                </span>
+                <span>
+                  Mở cổng {vnTime(next.opensAt)} · Hạn {vnTime(next.dueAt)} ·
+                  Khóa {vnTime(next.closesAt)}
+                </span>
+              </div>
+            )
+          )}
           <label className="check-row">
             <input
               type="checkbox"
@@ -148,8 +237,8 @@ export default function ScheduleSettings({
           <p className="muted">
             Mặc định chỉ cập nhật kỳ tự động chưa mở. Kỳ chỉnh thủ công và hạn
             riêng được giữ nguyên; không sửa kỳ đã khóa. Tắt tự tạo không hủy
-            các kỳ đã lên lịch. Báo cáo dùng số liệu trọn kỳ trước; ngày 29–31
-            được lùi về ngày cuối tháng nếu tháng không có ngày đó.
+            các kỳ đã lên lịch. Ngày 29–31 được lùi về ngày cuối tháng nếu tháng
+            không có ngày đó.
           </p>
           <div className="actions end">
             <button className="button" disabled={busy}>
