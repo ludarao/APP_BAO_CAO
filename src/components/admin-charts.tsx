@@ -157,12 +157,13 @@ const parts = [
 /** Cột chồng: Tổng hồ sơ của từng loại xe chia theo nghiệp vụ. */
 export function RecordColumns({
   totals,
-  vehicle,
+  vehicle = "all",
   onPick,
 }: {
   totals: Values;
-  vehicle: VehicleId | "all";
-  onPick: (v: VehicleId | "all") => void;
+  vehicle?: VehicleId | "all";
+  /** Bỏ trống khi chỉ xem (dashboard đơn vị): cột không lọc được. */
+  onPick?: (v: VehicleId | "all") => void;
 }) {
   const [hover, setHover] = useState<string | null>(null);
   const cols = vehicles.map((v) => {
@@ -200,8 +201,9 @@ export function RecordColumns({
             className={`column ${vehicle === c.id ? "active" : ""} ${
               vehicle !== "all" && vehicle !== c.id ? "dim" : ""
             }`}
-            onClick={() => onPick(vehicle === c.id ? "all" : c.id)}
-            aria-pressed={vehicle === c.id}
+            onClick={() => onPick?.(vehicle === c.id ? "all" : c.id)}
+            aria-pressed={onPick ? vehicle === c.id : undefined}
+            tabIndex={onPick ? undefined : -1}
             aria-label={`${c.name}: ${formatNumber(c.total)} hồ sơ`}
           >
             <span className="column-total">{formatNumber(c.total)}</span>
@@ -230,7 +232,8 @@ export function RecordColumns({
         ))}
       </div>
       <p className="chart-caption" aria-live="polite">
-        {hovered ?? "Rê chuột vào cột để xem từng nghiệp vụ · bấm để lọc theo loại xe"}
+        {hovered ??
+          `Rê chuột vào cột để xem từng nghiệp vụ${onPick ? " · bấm để lọc theo loại xe" : ""}`}
       </p>
     </div>
   );

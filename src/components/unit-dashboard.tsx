@@ -1,6 +1,18 @@
 "use client";
 import { useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, BarChart3, RotateCw } from "lucide-react";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  BadgeCheck,
+  BarChart3,
+  CircleCheckBig,
+  Clock3,
+  FileStack,
+  Gavel,
+  Globe,
+  RotateCw,
+  Wallet,
+} from "lucide-react";
 import {
   derived,
   fieldKey,
@@ -12,6 +24,7 @@ import {
 } from "@/lib/forms";
 import type { Assignment, Bootstrap } from "@/lib/types";
 import { ValuesMatrix, allVehicleValues } from "./vehicle-report";
+import { Gauge, KpiTile, RecordColumns } from "./admin-charts";
 
 /** Nhãn tháng ngắn theo tháng cuối của khoảng số liệu, ví dụ "T12/26". */
 function monthLabel(a: Assignment) {
@@ -142,66 +155,105 @@ export default function UnitDashboard({
         </div>
       ) : (
         <>
-          <div className="stats five">
-            {[
-              {
-                label: "Tổng hồ sơ",
-                value: formatNumber(now.total),
-                delta: <Delta now={now.total} before={before?.total} />,
-                text: "4 loại xe",
-              },
-              {
-                label: "Lệ phí",
-                value: money(now.fee),
-                delta: <Delta now={now.fee} before={before?.fee} />,
-                text: "đồng",
-              },
-              {
-                label: "Tỷ lệ dịch vụ công",
-                value: formatRate(now.dvcRate),
-                delta: (
-                  <Delta now={now.dvcRate} before={before?.dvcRate} rate />
-                ),
-                text: `${formatNumber(now.dvc)} trường hợp`,
-              },
-              {
-                label: "Tỷ lệ đánh giá VNeID",
-                value: formatRate(now.vneidRate),
-                delta: (
-                  <Delta now={now.vneidRate} before={before?.vneidRate} rate />
-                ),
-                text: `${formatNumber(now.vneid)} hồ sơ đánh giá`,
-              },
-              {
-                label: "Xử phạt",
-                value: formatNumber(now.fines),
-                delta: <Delta now={now.fines} before={before?.fines} />,
-                text: `trường hợp · ${money(now.fineMoney)} đ`,
-              },
-            ].map((k) => (
-              <div className="card stat-card kpi-delta" key={k.label}>
-                <span>{k.label}</span>
-                <div className="kpi-line">
-                  <strong>{k.value}</strong>
-                  {k.delta}
-                </div>
-                <small>{k.text}</small>
-              </div>
-            ))}
+          <div className="kpi-tiles">
+            {current.report!.status === "COMPLETE" ? (
+              <KpiTile
+                icon={<CircleCheckBig size={18} />}
+                tone="green"
+                label="Trạng thái"
+                value="Đã nộp đủ"
+                sub={`v${current.report!.version} · ${formatDate(current.report!.updatedAt)}`}
+              />
+            ) : (
+              <KpiTile
+                icon={<Clock3 size={18} />}
+                tone="orange"
+                label="Trạng thái"
+                value="Gửi tạm"
+                sub={`v${current.report!.version} · ${formatDate(current.report!.updatedAt)}`}
+              />
+            )}
+            <KpiTile
+              icon={<FileStack size={18} />}
+              tone="blue"
+              label="Tổng hồ sơ"
+              value={formatNumber(now.total)}
+              sub="4 loại xe"
+            >
+              <Delta now={now.total} before={before?.total} />
+            </KpiTile>
+            <KpiTile
+              icon={<Wallet size={18} />}
+              tone="orange"
+              label="Lệ phí"
+              value={money(now.fee)}
+              title={`${formatNumber(now.fee)} đồng`}
+              sub="đồng"
+            >
+              <Delta now={now.fee} before={before?.fee} />
+            </KpiTile>
+            <KpiTile
+              icon={<Globe size={18} />}
+              tone="aqua"
+              label="Tỷ lệ DVC"
+              value={formatRate(now.dvcRate)}
+              sub={`${formatNumber(now.dvc)} trường hợp`}
+            >
+              <Delta now={now.dvcRate} before={before?.dvcRate} rate />
+            </KpiTile>
+            <KpiTile
+              icon={<BadgeCheck size={18} />}
+              tone="violet"
+              label="Tỷ lệ VNeID"
+              value={formatRate(now.vneidRate)}
+              sub={`${formatNumber(now.vneid)} hồ sơ đánh giá`}
+            >
+              <Delta now={now.vneidRate} before={before?.vneidRate} rate />
+            </KpiTile>
+            <KpiTile
+              icon={<Gavel size={18} />}
+              tone="red"
+              label="Xử phạt"
+              value={formatNumber(now.fines)}
+              title={`${formatNumber(now.fineMoney)} đồng`}
+              sub={`trường hợp · ${money(now.fineMoney)} đ`}
+            >
+              <Delta now={now.fines} before={before?.fines} />
+            </KpiTile>
           </div>
           <p className="kpi-note">
             {previous
               ? `So sánh với ${previous.period.title}.`
               : "Chưa có kỳ trước để so sánh."}{" "}
-            Trạng thái:{" "}
-            <strong>
-              {current.report!.status === "COMPLETE"
-                ? "Đã nộp đủ"
-                : "Gửi tạm"}
-            </strong>{" "}
-            · phiên bản v{current.report!.version} · cập nhật{" "}
-            {formatDate(current.report!.updatedAt)}
+            Mũi tên xanh là tăng, đỏ là giảm.
           </p>
+          <div className="chart-row two">
+            <section className="card chart-card">
+              <header>
+                <h2>Tỷ lệ dịch vụ công &amp; VNeID</h2>
+                <p>{current.period.title}</p>
+              </header>
+              <div className="gauges">
+                <Gauge
+                  value={now.dvcRate}
+                  label="Tỷ lệ DVC"
+                  sub={`${formatNumber(now.dvc)} / ${formatNumber(now.total)} hồ sơ`}
+                />
+                <Gauge
+                  value={now.vneidRate}
+                  label="Tỷ lệ VNeID"
+                  sub={`${formatNumber(now.vneid)} / ${formatNumber(now.dvc)} trường hợp DVC`}
+                />
+              </div>
+            </section>
+            <section className="card chart-card">
+              <header>
+                <h2>Cơ cấu hồ sơ theo loại xe</h2>
+                <p>Tổng hồ sơ chia theo nghiệp vụ</p>
+              </header>
+              <RecordColumns totals={current.report!.values} />
+            </section>
+          </div>
           <div className="unit-dash-grid">
             <section className="card unit-trend">
               <header>

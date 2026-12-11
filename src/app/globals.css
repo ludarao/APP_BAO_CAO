@@ -5095,3 +5095,30 @@ tbody tr:hover {
     font-size: 22px;
   }
 }
+
+/* Dashboard đơn vị dạng thẻ */
+.kpi-body .delta {
+  align-self: flex-start;
+  margin: 2px 0;
+}
+.chart-row.two {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+}
+.unit-trend,
+.unit-notes,
+.unit-matrix {
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+}
+.unit-trend h2,
+.unit-notes h2,
+.unit-matrix h2 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .chart-row.two {
+    grid-template-columns: 1fr;
+  }
+}
