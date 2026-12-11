@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { body, endpoint, ApiError } from "@/lib/http";
 import { requireUser, createSession, rateLimit } from "@/lib/auth";
 export const POST = endpoint(async (req) => {
-  const user = await requireUser(true, true);
+  const user = await requireUser(false, true);
   await rateLimit(`password:${user.id}`, 5, 300);
   const input = z
     .object({

@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Chiến dịch 15 ngày đêm · Gia Lai",
-  description: "Gửi báo cáo và tổng hợp kết quả thu nhận VNeID theo địa bàn.",
+  title: "Cổng báo cáo · PX03",
+  description: "Nhập và tổng hợp số liệu báo cáo đơn vị",
   icons: { icon: "/icon.svg" },
 };
 export const viewport: Viewport = {

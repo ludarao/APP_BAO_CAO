@@ -19,6 +19,7 @@ model Unit {
   users           User[]
   assignments     Assignment[]
   contacts        Contact[]
+  // Bảng của ứng dụng báo cáo chiến dịch cũ; giữ để schema khớp database production.
   campaignReports CampaignReport[]
 }
 

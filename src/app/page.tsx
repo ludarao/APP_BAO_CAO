@@ -1,11 +1,4 @@
-import Campaign from "@/components/campaign";
-import CampaignNavigation from "@/components/campaign-navigation";
-
+import Portal from "@/components/portal";
 export default function Page() {
-  return (
-    <>
-      <CampaignNavigation active="report" />
-      <Campaign />
-    </>
-  );
+  return <Portal />;
 }

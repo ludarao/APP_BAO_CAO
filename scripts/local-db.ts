@@ -10,7 +10,7 @@ async function main() {
     const password = randomBytes(24).toString("hex");
     writeFileSync(
       ".env",
-      `DATABASE_URL="postgresql://local:${password}@127.0.0.1:54329/reports"\nDIRECT_URL="postgresql://local:${password}@127.0.0.1:54329/reports"\nAPP_URL="http://localhost:3000"\nLOCAL_AUTH_BYPASS="true"\nADMIN_USERNAME="admin"\nADMIN_PASSWORD="${randomBytes(18).toString("base64url")}"\nDB_POOL_MAX="2"\n`,
+      `DATABASE_URL="postgresql://local:${password}@127.0.0.1:54329/reports"\nDIRECT_URL="postgresql://local:${password}@127.0.0.1:54329/reports"\nAPP_URL="http://localhost:3000"\nLOCAL_AUTH_BYPASS="true"\nADMIN_USERNAME="admin"\nADMIN_PASSWORD="${randomBytes(18).toString("base64url")}"\nDB_POOL_MAX="2"\nSEED_DEMO="true"\n`,
       { mode: 0o600 },
     );
     dotenv.config({ override: true, quiet: true });

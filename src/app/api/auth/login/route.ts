@@ -28,7 +28,7 @@ export const POST = endpoint(async (req) => {
     user?.passwordHash ||
       "$2b$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW",
   );
-  if (!valid || !user || user.role !== "ADMIN" || !user.active || (user.unit && !user.unit.active))
+  if (!valid || !user || !user.active || (user.unit && !user.unit.active))
     throw new ApiError(401, "Tên đăng nhập hoặc mật khẩu không đúng.");
   await createSession(user.id);
   return NextResponse.json({ mustChangePassword: user.mustChangePassword });
