@@ -9,6 +9,8 @@ export const POST = endpoint(async (req) => {
     .object({
       periodId: z.string(),
       unitIds: z.array(z.string()).max(2000).default([]),
+      startAt: z.iso.datetime().optional(),
+      endAt: z.iso.datetime().optional(),
       opensAt: z.iso.datetime().optional(),
       dueAt: z.iso.datetime(),
       closesAt: z.iso.datetime(),
@@ -27,6 +29,13 @@ export const POST = endpoint(async (req) => {
       closesAt = new Date(input.closesAt);
     if (opensAt > dueAt || dueAt > closesAt)
       throw new ApiError(400, "Cần đảm bảo mở ≤ hạn ≤ khóa.");
+    const startAt = new Date(input.startAt || period.startAt),
+      endAt = new Date(input.endAt || period.endAt);
+    if (startAt > endAt)
+      throw new ApiError(
+        400,
+        "Ngày bắt đầu khoảng số liệu phải trước ngày kết thúc.",
+      );
     let before: unknown;
     if (input.unitIds.length) {
       before = await tx.assignment.findMany({
@@ -49,13 +58,22 @@ export const POST = endpoint(async (req) => {
           "Mốc mở mới sau hạn riêng của đơn vị. Hãy điều chỉnh hạn riêng trước.",
         );
       before = {
+        startAt: period.startAt,
+        endAt: period.endAt,
         opensAt: period.opensAt,
         dueAt: period.dueAt,
         closesAt: period.closesAt,
       };
       await tx.period.update({
         where: { id: period.id },
-        data: { opensAt, dueAt, closesAt, scheduleOverride: true },
+        data: {
+          startAt,
+          endAt,
+          opensAt,
+          dueAt,
+          closesAt,
+          scheduleOverride: true,
+        },
       });
     }
     await tx.audit.create({
