@@ -102,3 +102,41 @@ describe("Lịch theo giờ Việt Nam", () => {
     ]);
   });
 });
+describe("Khoảng số liệu kỳ tháng", () => {
+  const d = new Date("2026-12-11T00:00:00Z");
+  const month: ScheduleRule = {
+    ...rule,
+    kind: "MONTH",
+    openingDay: 10,
+    effectiveFrom: d,
+  };
+  it("mặc định trọn tháng trước, tên kỳ không đổi", () => {
+    const p = plannedPeriods(month, d)[0];
+    expect(p.title).toBe("Báo cáo tháng 12/2026");
+    expect(p.startAt.toISOString()).toBe("2026-11-30T17:00:00.000Z");
+    expect(p.endAt.toISOString()).toBe("2026-12-31T16:59:59.999Z");
+    expect(p.opensAt.toISOString()).toBe("2027-01-10T01:00:00.000Z");
+  });
+  it("từ ngày 15 tháng trước đến hết ngày 14 tháng mở cổng", () => {
+    const p = plannedPeriods(
+      { ...month, dataStartDay: 15, dataEndDay: 14, dataEndInOpenMonth: true },
+      d,
+    )[0];
+    expect(p.startAt.toISOString()).toBe("2026-12-14T17:00:00.000Z");
+    expect(p.endAt.toISOString()).toBe("2027-01-14T16:59:59.999Z");
+    expect(p.title).toBe("Báo cáo tháng 12/2026 (15/12–14/1/2027)");
+  });
+  it("ngày 31 lùi về cuối tháng 2 và kiểm tra cấu hình sai", () => {
+    const p = plannedPeriods(
+      { ...month, dataStartDay: 5, dataEndDay: 31 },
+      new Date("2027-02-11T00:00:00Z"),
+    ).find((x) => x.title.includes("tháng 2/2027"))!;
+    expect(p.endAt.toISOString()).toBe("2027-02-28T16:59:59.999Z");
+    const ok = (r: Partial<ScheduleRule>) =>
+      scheduleSchema.safeParse({ ...month, ...r }).success;
+    expect(ok({ dataStartDay: 20, dataEndDay: 10 })).toBe(false);
+    expect(ok({ dataStartDay: 15, dataEndDay: 20, dataEndInOpenMonth: true })).toBe(false);
+    expect(ok({ dataStartDay: 15, dataEndDay: 12, dataEndInOpenMonth: true })).toBe(false);
+    expect(ok({ dataStartDay: 15, dataEndDay: 9, dataEndInOpenMonth: true })).toBe(true);
+  });
+});
