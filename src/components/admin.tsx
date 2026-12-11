@@ -1582,6 +1582,8 @@ function Deadline({
     [ids, setIds] = useState(selected),
     [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
+    startAt: localValue(new Date(period.startAt)),
+    endAt: localValue(new Date(period.endAt)),
     opensAt: localValue(new Date(period.opensAt)),
     dueAt: localValue(new Date(period.dueAt)),
     closesAt: localValue(new Date(period.closesAt)),
@@ -1596,7 +1598,13 @@ function Deadline({
       await api("/api/admin/deadlines", {
         periodId: period.id,
         unitIds: scope === "selected" ? ids : [],
-        ...(scope === "all" ? { opensAt: iso(form.opensAt) } : {}),
+        ...(scope === "all"
+          ? {
+              startAt: iso(form.startAt),
+              endAt: iso(form.endAt),
+              opensAt: iso(form.opensAt),
+            }
+          : {}),
         dueAt: iso(form.dueAt),
         closesAt: iso(form.closesAt),
         reason: form.reason,
@@ -1611,7 +1619,7 @@ function Deadline({
   }
   return (
     <Modal
-      title="Điều chỉnh thời gian nhập báo cáo"
+      title="Điều chỉnh thời gian kỳ báo cáo"
       close={() => !busy && close()}
       wide
     >
@@ -1647,12 +1655,18 @@ function Deadline({
         <div className="form-grid">
           {(
             [
+              { key: "startAt", label: "Bắt đầu khoảng số liệu" },
+              { key: "endAt", label: "Kết thúc khoảng số liệu" },
               { key: "opensAt", label: "Mở cổng nhập" },
               { key: "dueAt", label: "Hạn nộp đúng giờ" },
               { key: "closesAt", label: "Khóa nhận" },
             ] as const
           )
-            .filter((f) => scope === "all" || f.key !== "opensAt")
+            .filter(
+              (f) =>
+                scope === "all" ||
+                !["startAt", "endAt", "opensAt"].includes(f.key),
+            )
             .map((f) => (
               <label key={f.key}>
                 {f.label}
