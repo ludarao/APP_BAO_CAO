@@ -16,8 +16,8 @@ import {
   Menu,
   X,
   Bell,
-  ChevronRight,
   LockKeyhole,
+  RefreshCw,
 } from "lucide-react";
 import { api, loadBootstrap, saveBootstrap, clearOffline } from "@/lib/client";
 import type { Bootstrap } from "@/lib/types";
@@ -194,133 +194,170 @@ export default function Portal() {
           onClick={() => setMenu(false)}
         />
       )}
-      <aside className={`sidebar ${menu ? "open" : ""}`}>
-        <Brand />
-        <div className="workspace-label">KHÔNG GIAN LÀM VIỆC</div>
-        <nav>
-          {items.map(([id, label, Icon]) => (
-            <button
-              key={id}
-              className={`nav-item ${tab === id ? "active" : ""}`}
-              onClick={() => {
-                setTab(id);
-                setMenu(false);
-              }}
-            >
-              <Icon size={19} />
-              {label}
-              {tab === id && <span className="nav-dot" />}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="local-tip">
-            <ShieldCheck size={20} />
-            <strong>Dữ liệu được phân quyền</strong>
-            <p>
-              {admin
-                ? "Quản lý tập trung theo từng đơn vị và kỳ báo cáo."
-                : "Bản nháp tự lưu trên thiết bị khi bạn nhập."}
-            </p>
-          </div>
-          <button
-            className={`nav-item ${tab === "settings" ? "active" : ""}`}
-            onClick={() => setTab("settings")}
-          >
-            <Settings size={19} />
-            Cài đặt tài khoản
-          </button>
-          <button className="nav-item" onClick={() => setLogout(true)}>
-            <LogOut size={19} />
-            Đăng xuất
-          </button>
-          <div className="sidebar-foot">
-            PX03 <span>·</span> Cổng báo cáo đơn vị
-          </div>
-        </div>
-      </aside>
-      <div className="main-shell">
+      <div className="app-frame">
         <header className="topbar">
-          <div className="breadcrumb">
+          <div className="top-left">
             <button
-              className="icon-button mobile-only"
+              className="icon-button round mobile-only"
               aria-label="Mở menu"
               onClick={() => setMenu(!menu)}
             >
-              <Menu size={21} />
+              <Menu size={20} />
             </button>
-            <span>Không gian {admin ? "quản trị" : "đơn vị"}</span>
-            <ChevronRight size={14} />
-            <strong>{titles[tab]}</strong>
+            <Brand />
+          </div>
+          <div className="top-pills" aria-label="Phạm vi">
+            <span className="pill active">
+              {admin ? "Quản trị" : data.me.unit?.code || "Đơn vị"}
+            </span>
+            <span className="pill">{titles[tab]}</span>
           </div>
           <div className="topbar-right">
-            <span className={`connection ${offline ? "is-offline" : ""}`}>
+            <span
+              className={`connection ${offline ? "is-offline" : ""}`}
+              title={offline ? "Đang offline" : "Đã kết nối"}
+            >
               {offline ? (
                 <WifiOff size={14} />
               ) : (
                 <span className="status-dot" />
               )}
-              {offline ? "Đang offline" : "Đã kết nối"}
+              <span className="connection-text">
+                {offline ? "Đang offline" : "Đã kết nối"}
+              </span>
             </span>
-            <span className="top-divider" />
-            <button className="profile" onClick={() => setTab("settings")}>
+            <button
+              className="icon-button round"
+              aria-label="Tải lại dữ liệu"
+              title="Tải lại dữ liệu"
+              onClick={() => refresh()}
+            >
+              <RefreshCw size={18} />
+            </button>
+            <button
+              className="profile"
+              onClick={() => setTab("settings")}
+              title={`${admin ? "Quản trị viên" : data.me.unit?.name || ""} · ${data.me.username}`}
+            >
               <span className="avatar">
                 {admin ? "QT" : data.me.unit?.code.slice(0, 2)}
               </span>
-              <span>
-                <strong>{admin ? "Quản trị viên" : data.me.unit?.code}</strong>
-                <small>{data.me.username}</small>
-              </span>
+            </button>
+            <button
+              className="icon-button round"
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
+              onClick={() => setLogout(true)}
+            >
+              <LogOut size={18} />
             </button>
           </div>
         </header>
-        <main>
-          {offline && (
-            <div className="alert warning">
-              <WifiOff size={18} />
-              Đang dùng dữ liệu đã tải trên thiết bị. Bạn có thể nhập nháp và
-              gửi khi có mạng.
+        <div className="frame-body">
+          <aside className={`sidebar rail ${menu ? "open" : ""}`}>
+            <div className="rail-brand mobile-only">
+              <Brand />
             </div>
-          )}
-          {data.me.mustChangePassword ? (
-            <PasswordForm forced onDone={() => refresh()} notify={notify} />
-          ) : tab === "settings" ? (
-            <>
-              <div className="page-heading">
-                <div>
-                  <div className="eyebrow">TÀI KHOẢN</div>
-                  <h1>{admin ? "Cài đặt quản trị" : "Thiết lập bảo mật"}</h1>
-                  <p>{data.me.unit?.name || "Tài khoản quản trị hệ thống"}</p>
+            <nav>
+              {items.map(([id, label, Icon]) => (
+                <button
+                  key={id}
+                  className={`nav-item ${tab === id ? "active" : ""}`}
+                  aria-label={label}
+                  aria-current={tab === id ? "page" : undefined}
+                  onClick={() => {
+                    setTab(id);
+                    setMenu(false);
+                  }}
+                >
+                  <Icon size={20} />
+                  <span className="rail-label">{label}</span>
+                </button>
+              ))}
+            </nav>
+            <div className="sidebar-bottom">
+              <button
+                className={`nav-item ${tab === "settings" ? "active" : ""}`}
+                aria-label="Cài đặt tài khoản"
+                onClick={() => {
+                  setTab("settings");
+                  setMenu(false);
+                }}
+              >
+                <Settings size={20} />
+                <span className="rail-label">Cài đặt tài khoản</span>
+              </button>
+              <button
+                className="nav-item rail-logout"
+                aria-label="Đăng xuất"
+                onClick={() => setLogout(true)}
+              >
+                <LogOut size={20} />
+                <span className="rail-label">Đăng xuất</span>
+              </button>
+            </div>
+          </aside>
+          <div className="main-shell">
+            <main>
+              {offline && (
+                <div className="alert warning">
+                  <WifiOff size={18} />
+                  Đang dùng dữ liệu đã tải trên thiết bị. Bạn có thể nhập nháp
+                  và gửi khi có mạng.
                 </div>
-              </div>
-              {admin && <ResetData notify={notify} done={() => refresh()} />}
-              <PasswordForm
-                onDone={() =>
-                  notify("Đã đổi mật khẩu và thu hồi các phiên cũ.")
-                }
-                notify={notify}
-              />
-            </>
-          ) : admin ? (
-            tab === "analytics" ? (
-              <Analytics data={data} notify={notify} />
-            ) : (
-              <Admin data={data} tab={tab} refresh={refresh} notify={notify} />
-            )
-          ) : (
-            <Reporter
-              data={data}
-              tab={tab}
-              setTab={setTab}
-              refresh={refresh}
-              notify={notify}
-            />
-          )}
-        </main>
-        <footer className="main-footer">
-          <span>Cổng báo cáo đơn vị · PX03</span>
-          <span>Thời gian theo múi giờ Việt Nam (UTC+7)</span>
-        </footer>
+              )}
+              {data.me.mustChangePassword ? (
+                <PasswordForm forced onDone={() => refresh()} notify={notify} />
+              ) : tab === "settings" ? (
+                <>
+                  <div className="page-heading">
+                    <div>
+                      <div className="eyebrow">TÀI KHOẢN</div>
+                      <h1>
+                        {admin ? "Cài đặt quản trị" : "Thiết lập bảo mật"}
+                      </h1>
+                      <p>
+                        {data.me.unit?.name || "Tài khoản quản trị hệ thống"}
+                      </p>
+                    </div>
+                  </div>
+                  {admin && (
+                    <ResetData notify={notify} done={() => refresh()} />
+                  )}
+                  <PasswordForm
+                    onDone={() =>
+                      notify("Đã đổi mật khẩu và thu hồi các phiên cũ.")
+                    }
+                    notify={notify}
+                  />
+                </>
+              ) : admin ? (
+                tab === "analytics" ? (
+                  <Analytics data={data} notify={notify} />
+                ) : (
+                  <Admin
+                    data={data}
+                    tab={tab}
+                    refresh={refresh}
+                    notify={notify}
+                  />
+                )
+              ) : (
+                <Reporter
+                  data={data}
+                  tab={tab}
+                  setTab={setTab}
+                  refresh={refresh}
+                  notify={notify}
+                />
+              )}
+            </main>
+            <footer className="main-footer">
+              <span>Cổng báo cáo đơn vị · PX03</span>
+              <span>Thời gian theo múi giờ Việt Nam (UTC+7)</span>
+            </footer>
+          </div>
+        </div>
       </div>
       {notice && <Toast text={notice} close={() => setNotice("")} />}
       {logout && (
