@@ -21,10 +21,11 @@ import {
   formatNumber,
   formatMoneyShort,
   formatRate,
+  vehicles,
 } from "@/lib/forms";
 import type { Assignment, Bootstrap } from "@/lib/types";
 import { ValuesMatrix, allVehicleValues } from "./vehicle-report";
-import { Gauge, KpiTile, RecordColumns } from "./admin-charts";
+import { Gauge, KpiTile, RecordColumns, VehicleCards } from "./admin-charts";
 
 /** Nhãn tháng ngắn theo tháng cuối của khoảng số liệu, ví dụ "T12/26". */
 function monthLabel(a: Assignment) {
@@ -177,20 +178,15 @@ export default function UnitDashboard({
               icon={<FileStack size={18} />}
               tone="blue"
               label="Tổng hồ sơ"
-              value={formatNumber(now.total)}
+              value={
+                <>
+                  {formatNumber(now.total)}
+                  <small>hồ sơ</small>
+                </>
+              }
               sub="4 loại xe"
             >
               <Delta now={now.total} before={before?.total} />
-            </KpiTile>
-            <KpiTile
-              icon={<Wallet size={18} />}
-              tone="orange"
-              label="Lệ phí"
-              value={money(now.fee)}
-              title={`${formatNumber(now.fee)} đồng`}
-              sub="đồng"
-            >
-              <Delta now={now.fee} before={before?.fee} />
             </KpiTile>
             <KpiTile
               icon={<Globe size={18} />}
@@ -214,11 +210,32 @@ export default function UnitDashboard({
               icon={<Gavel size={18} />}
               tone="red"
               label="Xử phạt"
-              value={formatNumber(now.fines)}
+              value={
+                <>
+                  {formatNumber(now.fines)}
+                  <small>trường hợp</small>
+                </>
+              }
               title={`${formatNumber(now.fineMoney)} đồng`}
-              sub={`trường hợp · ${money(now.fineMoney)} đ`}
+              sub={`Số tiền ${money(now.fineMoney)} đ`}
             >
               <Delta now={now.fines} before={before?.fines} />
+            </KpiTile>
+            <KpiTile
+              hero
+              icon={<Wallet size={18} />}
+              tone="orange"
+              label="Tổng lệ phí thu"
+              value={`${money(now.fee)} đ`}
+              title={`${formatNumber(now.fee)} đồng`}
+              sub={vehicles
+                .map(
+                  (v) =>
+                    `${v.short}: ${money(current.report!.values[fieldKey(v.id, "lephi")] ?? 0)}`,
+                )
+                .join(" · ")}
+            >
+              <Delta now={now.fee} before={before?.fee} />
             </KpiTile>
           </div>
           <p className="kpi-note">
@@ -227,6 +244,7 @@ export default function UnitDashboard({
               : "Chưa có kỳ trước để so sánh."}{" "}
             Mũi tên xanh là tăng, đỏ là giảm.
           </p>
+          <VehicleCards values={current.report!.values} />
           <div className="chart-row two">
             <section className="card chart-card">
               <header>

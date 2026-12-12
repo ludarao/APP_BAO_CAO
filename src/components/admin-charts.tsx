@@ -1,7 +1,9 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import {
+  derived,
   fieldKey,
+  formatMoneyShort,
   formatNumber,
   formatRate,
   vehicles,
@@ -10,7 +12,12 @@ import {
 } from "@/lib/forms";
 import { VehicleIcon } from "./vehicle-report";
 
-/** Ô chỉ số có biểu tượng màu (kiểu thẻ dashboard). */
+export type Tone = "blue" | "green" | "orange" | "aqua" | "violet" | "red" | "gray";
+
+/**
+ * Ô chỉ số: nhãn chữ hoa và biểu tượng màu ở trên, số lớn tô màu theo nhóm.
+ * `hero` là thẻ nổi bật nền đỏ đậm (dùng cho Lệ phí).
+ */
 export function KpiTile({
   icon,
   tone,
@@ -18,21 +25,23 @@ export function KpiTile({
   value,
   sub,
   title,
+  hero = false,
   children,
 }: {
   icon: ReactNode;
-  tone: "blue" | "green" | "orange" | "aqua" | "violet" | "red" | "gray";
+  tone: Tone;
   label: string;
   value: ReactNode;
   sub?: ReactNode;
   title?: string;
+  hero?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div className="kpi-tile" title={title}>
+    <div className={`kpi-tile tone-${tone} ${hero ? "hero" : ""}`} title={title}>
       <div className="kpi-head">
-        <span className={`kpi-icon ${tone}`}>{icon}</span>
         <span className="kpi-label">{label}</span>
+        <span className={`kpi-icon ${tone}`}>{icon}</span>
       </div>
       <div className="kpi-body">
         <strong className="kpi-value">{value}</strong>
@@ -40,6 +49,139 @@ export function KpiTile({
         {sub && <small className="kpi-sub">{sub}</small>}
       </div>
     </div>
+  );
+}
+
+/** Màu nhận diện từng loại xe trên thẻ (viền trái, nhãn, biểu tượng, lệ phí). */
+export const vehicleTone: Record<VehicleId, Tone> = {
+  oto: "blue",
+  moto: "aqua",
+  xmd: "violet",
+  khac: "orange",
+};
+
+/**
+ * 4 thẻ loại xe có viền màu bên trái: tổng hồ sơ, tỷ lệ DVC/VNeID và lệ phí.
+ * Có `onPick` thì bấm thẻ để lọc theo loại xe (dashboard admin).
+ */
+export function VehicleCards({
+  values,
+  vehicle = "all",
+  onPick,
+}: {
+  values: Values;
+  vehicle?: VehicleId | "all";
+  onPick?: (v: VehicleId | "all") => void;
+}) {
+  const rows = vehicles.map((v) => ({
+    ...v,
+    d: derived(values, v.id),
+    fee: values[fieldKey(v.id, "lephi")] ?? 0,
+  }));
+  const sum = rows.reduce((s, r) => s + (r.d.total ?? 0), 0);
+  return (
+    <div className="vehicle-cards">
+      {rows.map((r, i) => {
+        const total = r.d.total ?? 0;
+        const share = sum ? total / sum : 0;
+        const Tag = onPick ? "button" : "div";
+        return (
+          <Tag
+            key={r.id}
+            className={`vehicle-card tone-${vehicleTone[r.id]} ${
+              vehicle === r.id ? "active" : ""
+            } ${vehicle !== "all" && vehicle !== r.id ? "dim" : ""}`}
+            {...(onPick
+              ? {
+                  onClick: () => onPick(vehicle === r.id ? "all" : r.id),
+                  "aria-pressed": vehicle === r.id,
+                  title: "Bấm để lọc theo loại xe này",
+                }
+              : {})}
+          >
+            <div className="vc-head">
+              <div>
+                <span className="vc-badge">Loại xe {i + 1}</span>
+                <h3>{r.name}</h3>
+              </div>
+              <span className={`kpi-icon ${vehicleTone[r.id]}`}>
+                <VehicleIcon id={r.id} size={18} />
+              </span>
+            </div>
+            <div className="vc-share" title={`${Math.round(share * 100)}% tổng hồ sơ`}>
+              <span style={{ width: `${share * 100}%` }} />
+            </div>
+            <dl className="vc-stats">
+              <div>
+                <dt>Tổng HS</dt>
+                <dd>{formatNumber(total)}</dd>
+              </div>
+              <div className="vc-fee">
+                <dt>Lệ phí</dt>
+                <dd title={`${formatNumber(r.fee)} đồng`}>
+                  {formatMoneyShort(r.fee)} đ
+                </dd>
+              </div>
+              <div>
+                <dt>Tỷ lệ DVC</dt>
+                <dd>{formatRate(r.d.dvcRate)}</dd>
+              </div>
+              <div className="vc-fee">
+                <dt>Tỷ lệ VNeID</dt>
+                <dd className="plain">{formatRate(r.d.vneidRate)}</dd>
+              </div>
+            </dl>
+          </Tag>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Danh sách đơn vị cần đôn đốc: chưa gửi trước, rồi đến gửi tạm. */
+export function AttentionList({
+  items,
+  onPick,
+  limit = 4,
+}: {
+  items: { id: string; name: string; code: string; state: "empty" | "draft" }[];
+  onPick?: (id: string) => void;
+  limit?: number;
+}) {
+  const [all, setAll] = useState(false);
+  if (!items.length)
+    return (
+      <div className="attention-empty">
+        <strong>Tất cả đơn vị đã nộp đủ</strong>
+        <span>Không còn đơn vị nào cần đôn đốc trong kỳ này.</span>
+      </div>
+    );
+  const shown = all ? items : items.slice(0, limit);
+  return (
+    <>
+      <ul className="attention-list">
+        {shown.map((u) => (
+          <li key={u.id}>
+            <button
+              className={`attention-item ${u.state}`}
+              onClick={() => onPick?.(u.id)}
+              disabled={!onPick}
+            >
+              <span className="attention-state">
+                {u.state === "empty" ? "Chưa gửi" : "Gửi tạm, chưa nộp đủ"}
+              </span>
+              <strong>{u.name}</strong>
+              <small>{u.code}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {items.length > limit && (
+        <button className="link-button attention-more" onClick={() => setAll(!all)}>
+          {all ? "Thu gọn" : `Xem cả ${items.length} đơn vị`}
+        </button>
+      )}
+    </>
   );
 }
 

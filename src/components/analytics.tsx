@@ -45,7 +45,14 @@ import {
   unitColumns,
   type ColumnId,
 } from "./unit-ranking";
-import { Donut, Gauge, KpiTile, RecordColumns } from "./admin-charts";
+import {
+  AttentionList,
+  Donut,
+  Gauge,
+  KpiTile,
+  RecordColumns,
+  VehicleCards,
+} from "./admin-charts";
 type Metric = Field & {
   value: number | null;
   contributors: number;
@@ -54,7 +61,12 @@ type Metric = Field & {
 };
 interface Summary {
   period: { id: string; title: string; startAt: string; endAt: string };
-  units: { id: string; code: string; name: string }[];
+  units: {
+    id: string;
+    code: string;
+    name: string;
+    status: "COMPLETE" | "DRAFT" | null;
+  }[];
   stats: { assigned: number; complete: number; draft: number; empty: number };
   metrics: Metric[];
   rows: {
@@ -269,41 +281,110 @@ export default function Analytics({
                 icon={<FileStack size={18} />}
                 tone="blue"
                 label="Tổng hồ sơ"
-                value={formatNumber(overall.total)}
+                value={
+                  <>
+                    {formatNumber(overall.total)}
+                    <small>hồ sơ</small>
+                  </>
+                }
                 sub="ĐKM, sang tên, cấp đổi, thu hồi"
-              />
-              <KpiTile
-                icon={<Wallet size={18} />}
-                tone="orange"
-                label="Lệ phí"
-                value={formatMoneyShort(all[fieldKey("oto", "lephi")])}
-                title={`${formatNumber(all[fieldKey("oto", "lephi")])} đồng`}
-                sub="đồng · 4 loại xe"
               />
               <KpiTile
                 icon={<Globe size={18} />}
                 tone="aqua"
                 label="Tỷ lệ DVC"
-                value={formatRate(overall.dvcRate)}
-                sub={`${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp`}
+                value={
+                  <>
+                    {formatRate(overall.dvcRate)}
+                    <small>({formatNumber(all[fieldKey("oto", "dvc")])} HS)</small>
+                  </>
+                }
+                sub="Trên tổng hồ sơ"
               />
               <KpiTile
                 icon={<BadgeCheck size={18} />}
                 tone="violet"
                 label="Tỷ lệ VNeID"
-                value={formatRate(overall.vneidRate)}
-                sub={`${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`}
+                value={
+                  <>
+                    {formatRate(overall.vneidRate)}
+                    <small>({formatNumber(all[fieldKey("oto", "vneid")])} HS)</small>
+                  </>
+                }
+                sub="Đánh giá trên hồ sơ DVC"
               />
               <KpiTile
                 icon={<Gavel size={18} />}
                 tone="red"
                 label="Xử phạt"
-                value={formatNumber(all[fieldKey("oto", "xp_th")])}
+                value={
+                  <>
+                    {formatNumber(all[fieldKey("oto", "xp_th")])}
+                    <small>trường hợp</small>
+                  </>
+                }
                 title={`${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`}
-                sub={`trường hợp · ${formatMoneyShort(all[fieldKey("oto", "xp_tien")])} đ`}
+                sub={`Số tiền ${formatMoneyShort(all[fieldKey("oto", "xp_tien")])} đ`}
+              />
+              <KpiTile
+                hero
+                icon={<Wallet size={18} />}
+                tone="orange"
+                label="Tổng lệ phí thu"
+                value={`${formatMoneyShort(all[fieldKey("oto", "lephi")])} đ`}
+                title={`${formatNumber(all[fieldKey("oto", "lephi")])} đồng`}
+                sub={vehicles
+                  .map(
+                    (v) =>
+                      `${v.short}: ${formatMoneyShort(totals[fieldKey(v.id, "lephi")])}`,
+                  )
+                  .join(" · ")}
               />
             </div>
+            <VehicleCards values={totals} vehicle={vehicle} onPick={setVehicle} />
             <div className="chart-row">
+              {!unitId ? (
+                <section className="card chart-card">
+                  <header>
+                    <h2>Đơn vị cần đôn đốc</h2>
+                    <p>
+                      {result.stats.empty + result.stats.draft
+                        ? `${result.stats.empty} chưa gửi · ${result.stats.draft} gửi tạm`
+                        : "Đã đủ báo cáo"}
+                    </p>
+                  </header>
+                  <AttentionList
+                    items={[
+                      ...result.units
+                        .filter((u) => !u.status)
+                        .map((u) => ({ ...u, state: "empty" as const })),
+                      ...result.units
+                        .filter((u) => u.status === "DRAFT")
+                        .map((u) => ({ ...u, state: "draft" as const })),
+                    ]}
+                    onPick={setUnit}
+                  />
+                </section>
+              ) : (
+                <section className="card chart-card">
+                  <header>
+                    <h2>Tỷ lệ dịch vụ công &amp; VNeID</h2>
+                    <p>{result.detail?.unit.name}</p>
+                  </header>
+                  <div className="gauges">
+                    <Gauge
+                      value={overall.dvcRate}
+                      label="Tỷ lệ DVC"
+                      sub={`${formatNumber(all[fieldKey("oto", "dvc")])} / ${formatNumber(overall.total)} hồ sơ`}
+                    />
+                    <Gauge
+                      value={overall.vneidRate}
+                      label="Tỷ lệ VNeID"
+                      sub={`${formatNumber(all[fieldKey("oto", "vneid")])} / ${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp DVC`}
+                    />
+                  </div>
+                </section>
+              )}
               <section className="card chart-card">
                 <header>
                   <h2>Tình trạng nộp báo cáo</h2>
@@ -343,24 +424,6 @@ export default function Analytics({
                     </>
                   }
                 />
-              </section>
-              <section className="card chart-card">
-                <header>
-                  <h2>Tỷ lệ dịch vụ công &amp; VNeID</h2>
-                  <p>Tính trên tổng số liệu đã nộp</p>
-                </header>
-                <div className="gauges">
-                  <Gauge
-                    value={overall.dvcRate}
-                    label="Tỷ lệ DVC"
-                    sub={`${formatNumber(all[fieldKey("oto", "dvc")])} / ${formatNumber(overall.total)} hồ sơ`}
-                  />
-                  <Gauge
-                    value={overall.vneidRate}
-                    label="Tỷ lệ VNeID"
-                    sub={`${formatNumber(all[fieldKey("oto", "vneid")])} / ${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp DVC`}
-                  />
-                </div>
               </section>
               <section className="card chart-card wide">
                 <header>
