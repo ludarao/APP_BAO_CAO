@@ -5122,3 +5122,332 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* ===== Thẻ tô màu theo nhóm (mẫu thẻ lĩnh vực) ===== */
+.kpi-tile {
+  border-radius: 14px;
+  padding: 16px 18px;
+  gap: 8px;
+}
+.kpi-head {
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #667085;
+  padding-top: 2px;
+}
+.kpi-value {
+  font-size: 28px;
+  letter-spacing: -0.8px;
+}
+.kpi-value small {
+  font-size: 13px;
+  letter-spacing: 0;
+  margin-left: 6px;
+}
+.kpi-tile.tone-blue .kpi-value { color: #1570ef; }
+.kpi-tile.tone-green .kpi-value { color: #079455; }
+.kpi-tile.tone-orange .kpi-value { color: #e04f16; }
+.kpi-tile.tone-aqua .kpi-value { color: #0e9384; }
+.kpi-tile.tone-violet .kpi-value { color: #6938ef; }
+.kpi-tile.tone-red .kpi-value { color: #d92d20; }
+.kpi-tile.hero {
+  background: linear-gradient(135deg, #a8201a 0%, #7a1410 100%);
+  border-color: #7a1410;
+  box-shadow: 0 6px 16px rgba(122, 20, 16, 0.25);
+}
+.kpi-tile.hero .kpi-label {
+  color: #fde7e5;
+}
+.kpi-tile.hero .kpi-icon {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fdb022;
+}
+.kpi-tile.hero .kpi-value {
+  color: #fdb022;
+}
+.kpi-tile.hero .kpi-sub {
+  color: #fde7e5;
+  white-space: normal;
+}
+.kpi-tile.hero .delta.up,
+.kpi-tile.hero .delta.down,
+.kpi-tile.hero .delta.flat {
+  background: rgba(255, 255, 255, 0.16);
+  color: white;
+}
+
+/* Thẻ loại xe: viền màu bên trái, nhãn, biểu tượng, 3 chỉ số */
+.vehicle-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.vehicle-card {
+  --tone: #1570ef;
+  --tone-soft: #eff4ff;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: left;
+  padding: 16px 18px;
+  background: white;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--tone);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+  min-width: 0;
+  color: var(--ink);
+  font: inherit;
+  transition: box-shadow 0.15s, opacity 0.15s, transform 0.15s;
+}
+button.vehicle-card:hover {
+  box-shadow: 0 4px 12px rgba(16, 24, 40, 0.1);
+  transform: translateY(-1px);
+}
+.vehicle-card.active {
+  box-shadow: 0 0 0 2px var(--tone);
+}
+.vehicle-card.dim {
+  opacity: 0.55;
+}
+.vehicle-card.tone-blue { --tone: #1570ef; --tone-soft: #eff4ff; }
+.vehicle-card.tone-aqua { --tone: #0e9384; --tone-soft: #ecfdfb; }
+.vehicle-card.tone-violet { --tone: #6938ef; --tone-soft: #f4f3ff; }
+.vehicle-card.tone-orange { --tone: #e04f16; --tone-soft: #fef6ee; }
+.vc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.vc-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--tone);
+  background: var(--tone-soft);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.vc-head h3 {
+  margin: 6px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.vc-share {
+  height: 4px;
+  border-radius: 999px;
+  background: #f2f4f7;
+  overflow: hidden;
+}
+.vc-share span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tone);
+}
+.vc-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px 12px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.vc-stats dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.vc-stats dd {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.vc-stats dd span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.vc-fee {
+  text-align: right;
+}
+.vc-fee dd {
+  color: var(--tone);
+}
+.vc-fee dd.plain {
+  color: var(--ink);
+}
+
+/* Đơn vị cần đôn đốc */
+.attention-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.attention-item {
+  width: 100%;
+  display: grid;
+  gap: 1px;
+  text-align: left;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: #f2f4f7;
+  color: var(--ink);
+  font: inherit;
+}
+.attention-item.empty {
+  background: #fef3f2;
+}
+.attention-item.draft {
+  background: #fffaeb;
+}
+.attention-item:hover:not(:disabled) {
+  filter: brightness(0.97);
+}
+.attention-state {
+  font-size: 12px;
+  font-weight: 600;
+}
+.attention-item.empty .attention-state { color: #d92d20; }
+.attention-item.draft .attention-state { color: #b54708; }
+.attention-item strong {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attention-item small {
+  color: var(--muted);
+}
+.attention-more {
+  margin-top: 10px;
+  align-self: flex-start;
+}
+.attention-empty {
+  margin-top: 12px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #ecfdf3;
+  display: grid;
+  gap: 2px;
+}
+.attention-empty strong { color: #079455; }
+.attention-empty span { color: var(--muted); font-size: 12px; }
+
+@media (max-width: 1280px) {
+  .vehicle-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .vehicle-cards {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .kpi-value {
+    font-size: 22px;
+  }
+}
+
+/* 6 ô chỉ số: một hàng khi màn rất rộng, còn lại 3 cột × 2 hàng */
+.kpi-tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (min-width: 1680px) {
+  .kpi-tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .kpi-tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.attention-item {
+  justify-content: stretch;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Vành khuyên trong hàng 3 thẻ: biểu đồ trên, chú thích dưới cho đủ chỗ */
+.chart-row:not(.two) .ring-wrap {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+}
+.chart-row:not(.two) .ring-wrap .chart-legend.vertical {
+  width: 100%;
+  max-width: 260px;
+}
+.kpi-label {
+  min-width: 0;
+}
+@media (max-width: 760px) {
+  .kpi-tile {
+    padding: 12px 14px;
+  }
+  .kpi-label {
+    white-space: normal;
+    font-size: 11px;
+  }
+  .kpi-value {
+    white-space: normal;
+  }
+  .kpi-value small {
+    display: block;
+    margin: 0;
+    font-size: 12px;
+  }
+  .vehicle-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .vehicle-card {
+    padding: 12px;
+    gap: 10px;
+  }
+  .vc-head .kpi-icon {
+    width: 30px;
+    height: 30px;
+  }
+  .vc-head h3 {
+    font-size: 14px;
+  }
+  .vc-stats {
+    gap: 6px 8px;
+  }
+  .vc-stats dd {
+    font-size: 14px;
+  }
+}
+.kpi-body,
+.kpi-sub {
+  max-width: 100%;
+}
+@media (max-width: 760px) {
+  .kpi-sub {
+    white-space: normal;
+  }
+}
+@media (max-width: 760px) {
+  .kpi-value small {
+    display: inline;
+    margin-left: 4px;
+  }
+  .vc-stats dt {
+    font-size: 11px;
+    white-space: nowrap;
+  }
+}

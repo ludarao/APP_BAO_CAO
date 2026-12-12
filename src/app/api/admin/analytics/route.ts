@@ -65,6 +65,7 @@ export const GET = endpoint(async (req) => {
           id: a.unitId,
           code: a.unit.code,
           name: a.unit.name,
+          status: a.report?.status ?? null,
         })),
         ...summary,
         rows: period.assignments
