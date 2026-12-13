@@ -90,7 +90,7 @@ describe("Thời hạn và định danh", () => {
     expect(timing(due, null, new Date("2026-10-28T10:00:01Z"))).toBe("OVERDUE");
   });
   it("chuẩn hóa tiếng Việt", () => {
-    expect(slug("Công an phường An Bình")).toBe("cong_an_phuong_an_binh");
+    expect(slug("Phường An Bình")).toBe("phuong_an_binh");
     expect(slug("Đội 01")).toBe("doi_01");
   });
   it("schema giới hạn kiểu dữ liệu và thông tin người nhập", () => {
@@ -105,18 +105,24 @@ describe("Thời hạn và định danh", () => {
         values: {},
         notes: { highlights: "", difficulties: "", progress: "" },
         reporterName: "",
-        reporterPhone: "",
       }).success,
     ).toBe(true);
   });
 });
-describe("Số điện thoại người nhập", () => {
-  it("chuẩn hóa dấu cách/chấm và từ chối số thiếu chữ số", async () => {
-    const { phoneSchema } = await import("../src/lib/forms");
-    expect(phoneSchema.parse(" 0912 345.678 ")).toBe("0912345678");
-    expect(phoneSchema.parse("+84912345678")).toBe("+84912345678");
-    const short = phoneSchema.safeParse("096995922");
-    expect(short.success).toBe(false);
-    expect(short.error?.issues[0].message).toContain("10 chữ số");
+describe("Không thu thập số điện thoại", () => {
+  it("bỏ qua số điện thoại do bản app cũ gửi lên", async () => {
+    const { reportSchema } = await import("../src/lib/forms");
+    const parsed = reportSchema.parse({
+      periodId: "p",
+      formVersion: FORM_VERSION,
+      version: 0,
+      idempotencyKey: "123e4567-e89b-42d3-a456-426614174000",
+      intent: "DRAFT",
+      values: {},
+      notes: { highlights: "", difficulties: "" },
+      reporterName: "Nguyễn A",
+      reporterPhone: "0912345678",
+    });
+    expect("reporterPhone" in parsed).toBe(false);
   });
 });

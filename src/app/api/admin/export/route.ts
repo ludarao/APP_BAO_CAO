@@ -40,7 +40,7 @@ export const GET = endpoint(async (req) => {
       throw new ApiError(404, "Đơn vị không thuộc kỳ này.");
   }
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Cổng báo cáo đơn vị";
+  wb.creator = "Hệ thống báo cáo nội bộ";
   wb.created = new Date();
   const meta = wb.addWorksheet("Thông tin");
   meta.addRows([
@@ -78,7 +78,6 @@ export const GET = endpoint(async (req) => {
     "Sửa cuối",
     "Thời hạn",
     "Người nhập",
-    "Điện thoại",
   ]);
   const notes = wb.addWorksheet("Nhận xét");
   notes.addRow([
@@ -141,7 +140,6 @@ export const GET = endpoint(async (req) => {
         PENDING: "Còn hạn",
       }[timing(due, r?.firstCompleteAt)],
       r?.reporterName || "",
-      r?.reporterPhone || "",
     ]);
     if (r && (includeDrafts || r.status === "COMPLETE")) {
       const n = r.notes as Record<string, string>;

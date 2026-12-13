@@ -106,7 +106,8 @@ export const POST = endpoint(async (req) => {
         required: inspection.required,
         status: complete ? "COMPLETE" : "DRAFT",
         reporterName: input.reporterName,
-        reporterPhone: input.reporterPhone,
+        // Không thu thập số điện thoại nữa; cột giữ lại tạm, sẽ xóa ở bản sau.
+        reporterPhone: "",
         updatedAt: now,
         firstCompleteAt:
           assignment.report?.firstCompleteAt || (complete ? now : null),
@@ -137,21 +138,10 @@ export const POST = endpoint(async (req) => {
           optional: {},
           status: report.status,
           reporterName: input.reporterName,
-          reporterPhone: input.reporterPhone,
+          reporterPhone: "",
           dueAt: assignment.dueAt || period.dueAt,
           receivedAt: now,
         },
-      });
-      await tx.contact.upsert({
-        where: {
-          unitId_phone: { unitId: user.unitId!, phone: input.reporterPhone },
-        },
-        create: {
-          unitId: user.unitId!,
-          name: input.reporterName,
-          phone: input.reporterPhone,
-        },
-        update: { name: input.reporterName },
       });
       return {
         id: revision.id,

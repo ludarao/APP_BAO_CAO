@@ -966,7 +966,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
               .filter((a) => a.report?.status !== "COMPLETE")
               .map(
                 (a) =>
-                  `${a.unit.code} — ${a.unit.name}: ${a.report ? `đã gửi tạm ${a.report.completed}/${a.report.required} ô` : "chưa nhận dữ liệu"}; hạn ${formatDate(a.dueAt || period!.dueAt)}${a.report?.reporterPhone ? `; liên hệ ${a.report.reporterName} ${a.report.reporterPhone}` : ""}`,
+                  `${a.unit.code} — ${a.unit.name}: ${a.report ? `đã gửi tạm ${a.report.completed}/${a.report.required} ô` : "chưa nhận dữ liệu"}; hạn ${formatDate(a.dueAt || period!.dueAt)}${a.report?.reporterName ? `; người nhập ${a.report.reporterName}` : ""}`,
               )
               .join("\n")}
           />
@@ -1010,10 +1010,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                 {r.status === "COMPLETE" ? "Nộp đủ" : "Gửi tạm"} ·{" "}
                 {formatDate(String(r.receivedAt))} · {String(r.reporterName)}
               </summary>
-              <p>
-                SĐT: {String(r.reporterPhone)} · Hạn lúc gửi:{" "}
-                {formatDate(String(r.dueAt))}
-              </p>
+              <p>Hạn lúc gửi: {formatDate(String(r.dueAt))}</p>
               <ValuesMatrix values={r.values as Values} />
               {Object.entries(r.notes as Record<string, string>)
                 .filter(([, v]) => v)

@@ -37,7 +37,6 @@ export interface Report {
   completed: number;
   required: number;
   reporterName: string;
-  reporterPhone: string;
   firstCompleteAt: string | null;
   firstReceivedAt: string;
   updatedAt: string;
@@ -63,7 +62,6 @@ export interface Bootstrap {
   periods?: Period[];
   units?: Unit[];
   assignments: Assignment[];
-  contacts?: { name: string; phone: string }[];
   selectedId?: string;
   refreshedAt?: string;
 }

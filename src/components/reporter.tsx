@@ -32,7 +32,6 @@ import {
   formatRate,
   inspectValues,
   initialValues,
-  phoneSchema,
   kinds,
   reportSchema,
   sections,
@@ -56,7 +55,6 @@ type Draft = {
   values: Values;
   notes: { highlights: string; difficulties: string; progress: string };
   reporterName: string;
-  reporterPhone: string;
   version: number;
   updatedAt?: string;
   pending?: { signature: string; key: string };
@@ -311,7 +309,6 @@ function Entry({
         ...a.report?.notes,
       },
       reporterName: a.report?.reporterName || "",
-      reporterPhone: a.report?.reporterPhone || "",
       version: a.report?.version || 0,
       formVersion: FORM_VERSION,
       unitId: a.unitId,
@@ -347,7 +344,12 @@ function Entry({
           saved.unitId === a.unitId &&
           saved.periodId === p.id
         ) {
-          setDraft({ ...saved, values: initialValues(saved.values) });
+          // Bản nháp cũ trên máy có thể còn số điện thoại: bỏ đi.
+          const { reporterPhone: _phone, ...rest } = saved as Draft & {
+            reporterPhone?: string;
+          };
+          void _phone;
+          setDraft({ ...rest, values: initialValues(rest.values) });
           if (saved.version !== (a.report?.version || 0)) setConflict(true);
         }
         setReady(true);
@@ -452,18 +454,8 @@ function Entry({
   };
   const vehicleStatus = (id: VehicleId) => stateOf(draft.values, check, id);
   // Kiểm tra trước thông tin người nhập để báo lỗi cụ thể thay vì lỗi chung.
-  const phoneCheck = phoneSchema.safeParse(draft.reporterPhone);
-  const phoneError =
-    draft.reporterPhone && !phoneCheck.success
-      ? phoneCheck.error.issues[0].message
-      : "";
   const contactProblems = [
     draft.reporterName.trim().length < 2 ? "Nhập họ tên người nhập." : "",
-    !draft.reporterPhone.trim()
-      ? "Nhập số điện thoại người nhập."
-      : phoneError
-        ? `Số điện thoại "${draft.reporterPhone}" chưa đúng: ${phoneError}`
-        : "",
   ].filter(Boolean);
   async function importDraft(file?: File) {
     if (!file) return;
@@ -500,7 +492,6 @@ function Entry({
         values: canonicalValues(draft.values),
         notes: draft.notes,
         reporterName: draft.reporterName,
-        reporterPhone: draft.reporterPhone,
       };
       const signature = JSON.stringify(payload);
       const idempotencyKey =
@@ -552,7 +543,6 @@ function Entry({
           values: initialValues(server.values),
           notes: { ...initial().notes, ...server.notes },
           reporterName: server.reporterName,
-          reporterPhone: server.reporterPhone,
           version: server.version,
         };
         await saveDraft(key, next);
@@ -816,31 +806,6 @@ function Entry({
         <div className="card contact-card">
           <h2>Thông tin người nhập</h2>
           <p>Bắt buộc xác nhận mỗi lần gửi báo cáo.</p>
-          {!!data.contacts?.length && (
-            <label>
-              Chọn người đã lưu
-              <select
-                value=""
-                onChange={(e) => {
-                  const contact = data.contacts?.find(
-                    (c) => c.phone === e.target.value,
-                  );
-                  if (contact)
-                    change({
-                      reporterName: contact.name,
-                      reporterPhone: contact.phone,
-                    });
-                }}
-              >
-                <option value="">Chọn nhanh thông tin…</option>
-                {data.contacts.map((c) => (
-                  <option key={c.phone} value={c.phone}>
-                    {c.name} · {c.phone}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
           <div className="form-grid">
             <label>
               Họ và tên
@@ -852,20 +817,11 @@ function Entry({
                 placeholder="Họ tên người nhập"
               />
             </label>
-            <label>
-              Số điện thoại
-              <input
-                type="tel"
-                autoComplete="tel"
-                value={draft.reporterPhone}
-                onChange={(e) => change({ reporterPhone: e.target.value })}
-                placeholder="09xxxxxxxx"
-                aria-invalid={!!phoneError}
-                className={phoneError ? "input-error" : ""}
-              />
-              {phoneError && <small className="field-error">{phoneError}</small>}
-            </label>
           </div>
+          <p className="privacy-note">
+            Họ tên người nhập được lưu kèm báo cáo để quản trị viên đối chiếu số
+            liệu khi cần. Hệ thống không thu thập thông tin cá nhân nào khác.
+          </p>
         </div>
       </div>
       <div className="submit-bar">
@@ -913,8 +869,7 @@ function Entry({
           wide
         >
           <p>
-            {p.title} · {draft.reporterName || "Chưa có tên người nhập"} ·{" "}
-            {draft.reporterPhone || "Chưa có số điện thoại"}
+            {p.title} · {draft.reporterName || "Chưa có tên người nhập"}
           </p>
           {!!contactProblems.length && (
             <div className="alert danger">
@@ -995,10 +950,7 @@ function Entry({
                   {r.status === "COMPLETE" ? "Nộp đủ" : "Gửi tạm"} ·{" "}
                   {formatDate(String(r.receivedAt))} · {String(r.reporterName)}
                 </summary>
-                <p>
-                  {String(r.reporterPhone)} · Hạn lúc nhận:{" "}
-                  {formatDate(String(r.dueAt))}
-                </p>
+                <p>Hạn lúc nhận: {formatDate(String(r.dueAt))}</p>
                 <ValuesMatrix values={r.values as Values} />
               </details>
             ))
@@ -1168,13 +1120,11 @@ function submitError(e: unknown) {
     const first = issues[0];
     const field = String(first.path[0] ?? "");
     const label =
-      field === "reporterPhone"
-        ? "Số điện thoại"
-        : field === "reporterName"
-          ? "Họ tên người nhập"
-          : field === "values"
-            ? "Số liệu"
-            : "";
+      field === "reporterName"
+        ? "Họ tên người nhập"
+        : field === "values"
+          ? "Số liệu"
+          : "";
     return `Chưa gửi được. ${label ? `${label}: ` : ""}${first.message}`;
   }
   return (e as Error).message || "Chưa gửi được báo cáo, hãy thử lại.";

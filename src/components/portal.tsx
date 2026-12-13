@@ -353,7 +353,7 @@ export default function Portal() {
               )}
             </main>
             <footer className="main-footer">
-              <span>Cổng báo cáo đơn vị · PX03</span>
+              <span>Hệ thống báo cáo nội bộ</span>
               <span>Thời gian theo múi giờ Việt Nam (UTC+7)</span>
             </footer>
           </div>
@@ -488,7 +488,7 @@ function Login({
           </div>
         </div>
         <div className="login-story-foot">
-          PX03 · Chương trình hành động số 10/CTr-BCA-X03
+          Hệ thống báo cáo nội bộ · Chỉ dành cho tài khoản được cấp
         </div>
       </section>
       <section className="login-form-side">

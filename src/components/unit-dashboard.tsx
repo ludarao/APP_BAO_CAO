@@ -318,10 +318,7 @@ export default function UnitDashboard({
                 </div>
                 <div>
                   <dt>Người nhập</dt>
-                  <dd>
-                    {current.report!.reporterName} ·{" "}
-                    {current.report!.reporterPhone}
-                  </dd>
+                  <dd>{current.report!.reporterName}</dd>
                 </div>
                 <div>
                   <dt>Giải trình số liệu</dt>

@@ -55,7 +55,6 @@ export const GET = endpoint(async (req) => {
                   completed: true,
                   required: true,
                   reporterName: true,
-                  reporterPhone: true,
                   firstCompleteAt: true,
                   firstReceivedAt: true,
                   updatedAt: true,
@@ -74,8 +73,7 @@ export const GET = endpoint(async (req) => {
       refreshedAt: new Date().toISOString(),
     });
   }
-  const [assignments, contacts] = await Promise.all([
-    db().assignment.findMany({
+  const assignments = await db().assignment.findMany({
       where: {
         unitId: user.unitId!,
         period: { kind: REPORT_KIND },
@@ -88,14 +86,8 @@ export const GET = endpoint(async (req) => {
       },
       orderBy: { period: { startAt: "desc" } },
       take: 150,
-      include: { period: true, report: true },
-    }),
-    db().contact.findMany({
-      where: { unitId: user.unitId! },
-      orderBy: { updatedAt: "desc" },
-      take: 30,
-    }),
-  ]);
+      include: { period: true, report: { omit: { reporterPhone: true } } },
+    });
   const ordered = periodPriority(
     assignments.map((a) => ({
       ...a,
@@ -103,5 +95,5 @@ export const GET = endpoint(async (req) => {
       closesAt: a.closesAt || a.period.closesAt,
     })),
   );
-  return NextResponse.json({ me, assignments: ordered, contacts });
+  return NextResponse.json({ me, assignments: ordered });
 });

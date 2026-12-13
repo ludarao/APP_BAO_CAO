@@ -20,7 +20,7 @@ Nguồn: `Bieu_nhap_lieu_theo_tuan_thang_quy_6_thang_nam.docx` trong thư mục 
 Số ô lớn hơn số mã vì mã 25 có ba dòng, mã 37 và 38 mỗi mã có hai dòng. Cần mã kỹ thuật riêng cho từng dòng, đồng thời giữ mã biểu gốc khi hiển thị và xuất báo cáo.
 
 - Có nội dung cho 43/48 mã dự kiến. Mã 27, 40, 41, 43, 44 chưa có nội dung: để trạng thái chưa kích hoạt, không tự tạo nhãn và không tính là nhập thiếu.
-- Mã 26, 42 thuộc lực lượng bán chuyên trách; không thêm số liệu lực lượng chuyên trách do PX03 quản lý.
+- Mã 26, 42 thuộc lực lượng bán chuyên trách; không thêm số liệu do đơn vị khác quản lý.
 - Không tự cộng chỉ tiêu quân số hoặc hiện trạng qua các kỳ.
 - Không tự cộng số người của hai hành vi tại mã 25; người nhập phải cung cấp tổng không trùng. Mã 37, 38 tách tập thể và cá nhân, không cộng hai đơn vị tính.
 - Biểu có phần nhận xét, hoạt động nổi bật, khó khăn/kiến nghị; quý có yêu cầu tiến độ, 6 tháng và năm có đối chiếu và đánh giá.
@@ -40,7 +40,7 @@ Quy ước nhập:
 - “Không áp dụng” là trạng thái riêng, chỉ xuất hiện tại chỉ tiêu được cấu hình cho phép và có lý do nếu cần.
 - Biểu tháng có hai mục xác nhận riêng: nhóm 2 có phát sinh hay không; mã 42 có thay đổi hay không. Khi có thì mở các ô tương ứng; không coi “không thay đổi” là quân số bằng 0.
 - Nhận xét chia thành hoạt động nổi bật, khó khăn/kiến nghị, tiến độ nếu kỳ yêu cầu; giữ đúng ý nghĩa tài liệu nguồn.
-- Mỗi lần gửi đều bắt buộc tên và số điện thoại người nhập. Cho chọn người đã lưu trong phạm vi đơn vị nhưng phải xác nhận lại; lưu bản chụp tên và số điện thoại vào từng lần gửi.
+- Mỗi lần gửi bắt buộc họ tên người nhập (đã bỏ số điện thoại và danh bạ người nhập từ 12/2026).
 - Khi kỳ còn cho sửa, sửa từ bản đã gửi, bấm gửi cập nhật để tạo phiên bản mới; chỉ một phiên bản hiện hành được đưa vào tổng hợp.
 
 ## 3. Nhập offline và số request
@@ -85,7 +85,7 @@ Tính trạng thái theo timestamp khi truy vấn; không cần cron chạy từ
 
 Nhập Excel theo mẫu: mã đơn vị, tên đơn vị, tên đăng nhập tùy chọn, loại/nhóm đơn vị, mã đơn vị cấp trên, trạng thái. Có bước xem trước, chuẩn hóa, báo lỗi theo dòng và xác nhận thêm mới/cập nhật trước khi ghi. Dùng mã đơn vị ổn định để khớp, không dựa vào tên có thể đổi.
 
-Tự sinh tên đăng nhập từ tên đơn vị không dấu, ví dụ “Công an phường An Bình” → `ca_phuong_an_binh`; nếu trùng thêm mã đơn vị. Cho chỉnh thủ công trước khi tạo. Tên đơn vị hiển thị vẫn giữ nguyên tiếng Việt.
+Tự sinh tên đăng nhập từ tên đơn vị không dấu, ví dụ “Phường An Bình” → `phuong_an_binh`; nếu trùng thêm mã đơn vị. Cho chỉnh thủ công trước khi tạo. Tên đơn vị hiển thị vẫn giữ nguyên tiếng Việt.
 
 Tạo từng tài khoản hoặc theo lô. Mỗi tài khoản có mật khẩu khởi tạo ngẫu nhiên riêng, buộc đổi lần đầu; không lấy tên đơn vị làm mật khẩu chung. Chỉ lưu hash mật khẩu. Danh sách cấp phát được xuất một lần tại lúc tạo, không lưu mật khẩu rõ để tra cứu lại; quên thì admin đặt lại. Khóa tài khoản, đặt lại mật khẩu và đổi mật khẩu cần thu hồi phiên phù hợp.
 
