@@ -10,3 +10,4 @@ coverage/
 *.log
 credentials-*.xlsx
 .vercel
+backups/

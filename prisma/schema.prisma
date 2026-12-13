@@ -8,33 +8,18 @@ datasource db {
 }
 
 model Unit {
-  id              String           @id @default(cuid())
-  code            String           @unique
-  name            String
-  group           String           @default("Đơn vị trực thuộc")
-  parentCode      String?
-  scope           String           @default("DIRECT")
-  active          Boolean          @default(true)
-  createdAt       DateTime         @default(now())
-  users           User[]
-  assignments     Assignment[]
-  contacts        Contact[]
-  // Bảng của ứng dụng báo cáo chiến dịch cũ; giữ để schema khớp database production.
-  campaignReports CampaignReport[]
-}
-
-model CampaignReport {
-  unitId    String
-  day       String
-  unit      Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  points    Json
-  target    Int?
-  personnel Int?
-  version   Int      @default(1)
-  updatedAt DateTime @updatedAt
-
-  @@id([unitId, day])
-  @@index([day])
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  group       String       @default("Đơn vị trực thuộc")
+  parentCode  String?
+  scope       String       @default("DIRECT")
+  active      Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  users       User[]
+  assignments Assignment[]
+  // Bảng danh bạ người nhập đã ngừng dùng và được xóa trắng; sẽ bỏ hẳn ở bản sau.
+  contacts    Contact[]
 }
 
 model User {
@@ -165,19 +150,19 @@ model RateLimit {
 }
 
 model ReportingSchedule {
-  kind           String   @id
-  enabled        Boolean  @default(true)
-  openingDay     Int      @default(1)
-  opensTime      String   @default("08:00")
-  dueTime        String   @default("16:00")
-  closesTime     String   @default("17:00")
-  dueAfterDays   Int      @default(0)
-  closeAfterDays Int      @default(0)
+  kind               String   @id
+  enabled            Boolean  @default(true)
+  openingDay         Int      @default(1)
+  opensTime          String   @default("08:00")
+  dueTime            String   @default("16:00")
+  closesTime         String   @default("17:00")
+  dueAfterDays       Int      @default(0)
+  closeAfterDays     Int      @default(0)
   /// Khoảng số liệu của kỳ tháng: từ ngày dataStartDay của tháng trước tháng mở cổng
   /// đến hết ngày dataEndDay (của tháng trước, hoặc của tháng mở cổng nếu dataEndInOpenMonth).
-  dataStartDay       Int     @default(1)
-  dataEndDay         Int     @default(31)
-  dataEndInOpenMonth Boolean @default(false)
-  effectiveFrom  DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  dataStartDay       Int      @default(1)
+  dataEndDay         Int      @default(31)
+  dataEndInOpenMonth Boolean  @default(false)
+  effectiveFrom      DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }

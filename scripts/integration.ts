@@ -168,7 +168,7 @@ async function main() {
   const now = Date.now();
   const periodResult = await request("/api/admin/periods", adminCookie, {
     title: tag,
-    kind: "WEEK",
+    kind: "MONTH",
     startAt: new Date(now - 7 * 86400000).toISOString(),
     endAt: new Date(now).toISOString(),
     opensAt: new Date(now - 3600000).toISOString(),
@@ -196,8 +196,8 @@ async function main() {
   );
   const scheduleList = await request("/api/admin/schedules", adminCookie);
   check(
-    scheduleList.status === 200 && scheduleList.body.schedules.length === 5,
-    "All five default schedules exist",
+    scheduleList.status === 200 && scheduleList.body.schedules.length === 1,
+    "Monthly schedule exists",
   );
   check(
     (await db().assignment.count({
@@ -206,7 +206,7 @@ async function main() {
     "New units join future automatic periods",
   );
   const schedule = scheduleList.body.schedules.find(
-    (r: { kind: string }) => r.kind === "YEAR",
+    (r: { kind: string }) => r.kind === "MONTH",
   );
   check(
     (

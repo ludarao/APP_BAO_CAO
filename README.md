@@ -1,4 +1,4 @@
-# Cổng báo cáo đơn vị PX03
+# Hệ thống báo cáo nội bộ
 
 Ứng dụng Next.js + Prisma Postgres cho nhập số liệu tuần, tháng, quý, 6 tháng và năm.
 
@@ -97,7 +97,7 @@ Không có thông tin project/credentials cloud được đưa sẵn vào mã ng
 - `DIRECT`: đơn vị chỉ nhập số của chính mình. `INCLUDES_CHILDREN`: số đã gồm cấp dưới; khi có bản đủ được chọn, file tổng hợp loại các cấp dưới để tránh cộng trùng, ghi rõ nguồn ở sheet Thông tin. Khai báo đầy đủ chuỗi đơn vị cấp trên.
 - Các mã 27, 40, 41, 43, 44 không có ô nhập. Mã 25, 37, 38 được tách khóa kỹ thuật nhưng giữ mã gốc trong danh mục.
 - Admin chỉ nhìn thấy dữ liệu đã gửi, không nhìn được nháp cục bộ. Nháp có thể mất khi xóa dữ liệu trình duyệt; dùng Tải nháp để dự phòng. Đăng xuất mặc định xóa nháp và dữ liệu offline trên thiết bị.
-- Danh sách người nhập giới hạn theo đơn vị. Biên nhận giữ tên/số điện thoại của đúng lần gửi kể cả sau khi sửa danh bạ.
+- Mỗi lần gửi chỉ lưu họ tên người nhập; không thu thập số điện thoại. Xem `docs/BAN_GIAO.md` về dữ liệu cá nhân, sao lưu và giới hạn truy cập.
 
 ## Kiểm tra
 

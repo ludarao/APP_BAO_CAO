@@ -86,7 +86,6 @@ interface Summary {
     report: null | {
       status: string;
       reporterName: string;
-      reporterPhone: string;
       updatedAt: string;
       notes: Record<string, string>;
     };
@@ -465,8 +464,6 @@ export default function Analytics({
                       <p>
                         Người nhập:{" "}
                         <strong>{result.detail.report.reporterName}</strong>
-                        <br />
-                        Điện thoại: {result.detail.report.reporterPhone}
                         <br />
                         Hạn nộp: {formatDate(result.detail.dueAt)}
                       </p>

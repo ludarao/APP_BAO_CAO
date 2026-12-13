@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Cổng báo cáo · PX03",
-  description: "Nhập và tổng hợp số liệu báo cáo đơn vị",
+  title: "Hệ thống báo cáo nội bộ",
+  description: "Hệ thống báo cáo nội bộ",
+  robots: { index: false, follow: false, nocache: true },
   icons: { icon: "/icon.svg" },
 };
 export const viewport: Viewport = {

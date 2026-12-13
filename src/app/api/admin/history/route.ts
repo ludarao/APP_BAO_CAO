@@ -24,7 +24,6 @@ export const GET = endpoint(async (req) => {
         version: true,
         status: true,
         reporterName: true,
-        reporterPhone: true,
         receivedAt: true,
         dueAt: true,
         values: true,

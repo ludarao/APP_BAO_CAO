@@ -171,18 +171,6 @@ export function formatRate(value: number | null) {
     : `${(value * 100).toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`;
 }
 
-export const phoneSchema = z
-  .string()
-  // Cho phép gõ có dấu cách, chấm, gạch: "0912 345 678" → "0912345678".
-  .transform((v) => v.trim().replace(/[\s.\-()]/g, ""))
-  .pipe(
-    z
-      .string()
-      .regex(
-        /^(?:0[0-9]{9}|\+84[0-9]{9})$/,
-        "Số điện thoại phải gồm 10 chữ số, bắt đầu bằng 0 (hoặc +84).",
-      ),
-  );
 export const notesSchema = z.object({
   highlights: z.string().max(5000),
   difficulties: z.string().max(5000),
@@ -197,14 +185,12 @@ export const reportSchema = z.object({
   values: z.record(z.string(), z.number().int().min(0).max(MAX_MONEY).nullable()),
   notes: notesSchema,
   reporterName: z.string().trim().min(2, "Nhập tên người gửi.").max(120),
-  reporterPhone: phoneSchema,
 });
 export type ReportInput = z.infer<typeof reportSchema>;
 export const draftImportSchema = reportSchema
   .omit({ idempotencyKey: true, intent: true })
   .extend({
     reporterName: z.string().max(120),
-    reporterPhone: z.string().max(30),
   });
 
 /** Mọi loại kỳ dùng chung một biểu. */
