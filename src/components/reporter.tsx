@@ -9,7 +9,6 @@ import {
   ChevronRight,
   ClipboardList,
   CloudUpload,
-  FileClock,
   Save,
   Send,
   AlertCircle,
@@ -87,7 +86,8 @@ export default function Reporter({
   notify: (v: string) => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null),
-    [viewId, setViewId] = useState<string | null>(null);
+    [viewId, setViewId] = useState<string | null>(null),
+    [filter, setFilter] = useState<PeriodFilter>("todo");
   const assignments = data.assignments || [];
   const active = assignments.find((a) => a.id === selected);
   if (tab === "stats")
@@ -110,12 +110,80 @@ export default function Reporter({
         notify={notify}
       />
     );
-  const completed = assignments.filter(
-    (a) => a.report?.status === "COMPLETE",
-  ).length;
+  const now = Date.now();
+  const rows = assignments.map((a) => {
+    const p = a.period;
+    const due = a.dueAt || p.dueAt,
+      closes = a.closesAt || p.closesAt;
+    const notYet = now < new Date(p.opensAt).getTime(),
+      closed = now > new Date(closes).getTime();
+    const open = !notYet && !closed;
+    const done = a.report?.status === "COMPLETE";
+    const draft = !!a.report && !done;
+    return {
+      a,
+      due,
+      closes,
+      notYet,
+      closed,
+      open,
+      done,
+      draft,
+      overdue: open && !done && now > new Date(due).getTime(),
+    };
+  });
+  type Row = (typeof rows)[number];
+  const groups: Record<
+    PeriodFilter,
+    { label: string; short: string; test: (r: Row) => boolean; empty: string }
+  > = {
+    todo: {
+      label: "Cần nhập",
+      short: "Cần nhập",
+      test: (r) => r.open && !r.done,
+      empty: "Không có kỳ nào đang mở cần nhập.",
+    },
+    draft: {
+      label: "Đã nhập, chưa nộp đủ",
+      short: "Đã nhập",
+      test: (r) => r.draft,
+      empty: "Chưa có kỳ nào gửi tạm.",
+    },
+    done: {
+      label: "Đã nộp",
+      short: "Đã nộp",
+      test: (r) => r.done,
+      empty: "Chưa có kỳ nào nộp đủ.",
+    },
+    all: {
+      label: "Tất cả",
+      short: "Tất cả",
+      test: () => true,
+      empty: "Chưa có kỳ được giao.",
+    },
+  };
+  const shown = rows.filter(groups[filter].test);
+  if (filter === "todo")
+    shown.sort((x, y) => new Date(x.due).getTime() - new Date(y.due).getTime());
+  function openRow(r: Row) {
+    const p = r.a.period;
+    if (r.open) {
+      setSelected(r.a.id);
+      setTab("reports");
+    } else if (r.closed && r.a.report) {
+      setViewId(r.a.id);
+      setTab("stats");
+      window.scrollTo({ top: 0 });
+    } else
+      notify(
+        r.notYet
+          ? `Kỳ "${p.title}" chưa mở. Cổng nhập mở lúc ${formatDate(p.opensAt)}.`
+          : `Kỳ "${p.title}" đã khóa nhận báo cáo từ ${formatDate(r.closes)}. Liên hệ quản trị viên nếu cần gia hạn.`,
+      );
+  }
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading compact">
         <div>
           <div className="eyebrow">
             {data.me.unit?.code} · KHÔNG GIAN ĐƠN VỊ
@@ -127,174 +195,128 @@ export default function Reporter({
           </h1>
           <p>{data.me.unit?.name}</p>
         </div>
-        <button className="button secondary" onClick={() => refresh()}>
-          <RotateCw size={16} />
+        <button className="button secondary small" onClick={() => refresh()}>
+          <RotateCw size={15} />
           Làm mới
         </button>
       </div>
-      <div className="stats three">
-        <Stat
-          label="Kỳ được giao"
-          value={assignments.length}
-          text="Theo danh sách phân công"
-        />
-        <Stat
-          label="Đã nộp đủ"
-          value={completed}
-          text="Đã được máy chủ tiếp nhận"
-          green
-        />
-        <Stat
-          label="Cần hoàn thành"
-          value={assignments.length - completed}
-          text="Bao gồm chưa gửi và gửi tạm"
-        />
-      </div>
-      <div className="section-title">
-        <h2>Các kỳ báo cáo</h2>
-        <span>{assignments.length} kỳ gần nhất</span>
-      </div>
-      {!assignments.length && (
-        <div className="empty card">
-          <ClipboardList size={34} />
-          <h3>Chưa có kỳ được giao</h3>
-          <p>Quản trị viên sẽ mở kỳ và phân công đơn vị báo cáo.</p>
-        </div>
-      )}
-      <div className="period-grid">
-        {assignments.map((a) => {
-          const p = a.period,
-            due = a.dueAt || p.dueAt;
-          const closes = a.closesAt || p.closesAt;
-          const notYet = new Date() < new Date(p.opensAt),
-            closed = new Date() > new Date(closes);
-          const open = !notYet && !closed;
+      <div className="pf-tabs" role="tablist" aria-label="Lọc kỳ báo cáo">
+        {(Object.keys(groups) as PeriodFilter[]).map((k) => {
+          const n = rows.filter(groups[k].test).length;
           return (
-            <article className="card period-card" key={a.id}>
-              <div className="row-between">
-                <span className="kind-badge">
-                  BÁO CÁO {kinds[p.kind].toUpperCase()}
-                </span>
-                <span
-                  className={`badge ${a.report?.status === "COMPLETE" ? "green" : open ? "blue" : "neutral"}`}
-                >
-                  {a.report?.status === "COMPLETE"
-                    ? "Đã nộp đủ"
-                    : a.report
-                      ? "Đã gửi tạm"
-                      : open
-                        ? "Đang mở"
-                        : notYet
-                          ? "Chưa mở"
-                          : "Đã khóa"}
-                </span>
-              </div>
-              <h3>{p.title}</h3>
-              <p className="muted">
-                Số liệu: {formatDay(p.startAt)} — {formatDay(p.endAt)}
-              </p>
-              <div className="period-deadline">
-                <FileClock size={16} />
-                <span>
-                  Hạn nộp <strong>{formatDate(due)}</strong>
-                </span>
-              </div>
-              {a.report && (
-                <div className="mini-progress">
-                  <div>
-                    <span>
-                      Máy chủ đã nhận {a.report.completed}/{a.report.required} ô
-                    </span>
-                    <strong>v{a.report.version}</strong>
-                  </div>
-                  <div className="progress-track">
-                    <span
-                      style={{
-                        width: `${(a.report.completed / a.report.required) * 100}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              )}
-              {open ? (
-                <button
-                  className="button secondary full"
-                  onClick={() => {
-                    setSelected(a.id);
-                    setTab("reports");
-                  }}
-                >
-                  {a.report ? "Xem và cập nhật báo cáo" : "Mở biểu nhập liệu"}
-                  <ArrowRight size={16} />
-                </button>
-              ) : closed && a.report ? (
-                <button
-                  className="button secondary full"
-                  onClick={() => {
-                    setViewId(a.id);
-                    setTab("stats");
-                    window.scrollTo({ top: 0 });
-                  }}
-                >
-                  <Lock size={15} />
-                  Kỳ đã khóa · Xem số liệu đã gửi
-                </button>
-              ) : (
-                <button
-                  className="button secondary full locked"
-                  aria-disabled="true"
-                  onClick={() =>
-                    notify(
-                      notYet
-                        ? `Kỳ "${p.title}" chưa mở. Cổng nhập mở lúc ${formatDate(p.opensAt)}.`
-                        : `Kỳ "${p.title}" đã khóa nhận báo cáo từ ${formatDate(closes)}. Liên hệ quản trị viên nếu cần gia hạn.`,
-                    )
-                  }
-                >
-                  <Lock size={15} />
-                  {notYet
-                    ? `Chưa mở · mở lúc ${formatDate(p.opensAt)}`
-                    : "Kỳ đã khóa, không nhận báo cáo"}
-                </button>
-              )}
-            </article>
+            <button
+              key={k}
+              role="tab"
+              aria-selected={filter === k}
+              className={`pf-tab ${k} ${filter === k ? "selected" : ""}`}
+              onClick={() => setFilter(k)}
+            >
+              <span className="pf-label">
+                <span className="wide">{groups[k].label}</span>
+                <span className="narrow">{groups[k].short}</span>
+              </span>
+              <b>{n}</b>
+            </button>
           );
         })}
       </div>
-      <div className="info-strip">
-        <Save size={20} />
-        <div>
-          <strong>Bản nháp được lưu trên thiết bị</strong>
-          <p>
-            Chỉ khi nhận biên nhận sau khi gửi, báo cáo mới được ghi nhận trên
-            hệ thống.
-          </p>
+      {!shown.length ? (
+        <div className="pf-empty">
+          <ClipboardList size={20} />
+          <span>{groups[filter].empty}</span>
+          {filter !== "all" && rows.length > 0 && (
+            <button
+              className="button secondary small"
+              onClick={() => setFilter("all")}
+            >
+              Hiện tất cả {rows.length} kỳ
+            </button>
+          )}
         </div>
-      </div>
+      ) : (
+        <div className="pf-list card">
+          {shown.map((r) => {
+            const a = r.a,
+              p = a.period;
+            const state = r.done
+              ? ["green", "Đã nộp đủ"]
+              : r.draft
+                ? ["amber", r.open ? "Gửi tạm" : "Gửi tạm · đã khóa"]
+                : r.open
+                  ? ["blue", "Chưa nhập"]
+                  : r.notYet
+                    ? ["neutral", "Chưa mở"]
+                    : ["neutral", "Đã khóa"];
+            const action = r.open
+              ? r.a.report
+                ? "Cập nhật"
+                : "Nhập báo cáo"
+              : r.closed && a.report
+                ? "Xem số liệu"
+                : r.notYet
+                  ? "Chưa mở"
+                  : "Đã khóa";
+            const locked = !r.open && !(r.closed && a.report);
+            return (
+              <div
+                className={`pf-row ${state[0]} ${locked ? "is-locked" : ""}`}
+                key={a.id}
+              >
+                <span className={`pf-dot ${state[0]}`} aria-hidden />
+                <div className="pf-main">
+                  <strong>{p.title}</strong>
+                  <span className="pf-meta">
+                    Số liệu {formatDay(p.startAt)} – {formatDay(p.endAt)}
+                    <span className="sep">·</span>
+                    {r.notYet ? (
+                      <>Mở lúc {formatDate(p.opensAt)}</>
+                    ) : (
+                      <span className={r.overdue ? "pf-late" : ""}>
+                        Hạn {formatDate(r.due)}
+                        {r.overdue ? " · quá hạn" : ""}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="pf-status">
+                  <span className={`badge ${state[0]}`}>{state[1]}</span>
+                  {a.report && (
+                    <span className="pf-progress" title="Số ô máy chủ đã nhận">
+                      <span className="progress-track">
+                        <span
+                          style={{
+                            width: `${(a.report.completed / Math.max(1, a.report.required)) * 100}%`,
+                          }}
+                        />
+                      </span>
+                      {a.report.completed}/{a.report.required} · v
+                      {a.report.version}
+                    </span>
+                  )}
+                </div>
+                <button
+                  className={`button small ${r.open ? "" : "secondary"} ${locked ? "locked" : ""}`}
+                  aria-disabled={locked || undefined}
+                  onClick={() => openRow(r)}
+                >
+                  {locked ? <Lock size={14} /> : null}
+                  {action}
+                  {!locked && <ArrowRight size={14} />}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="pf-note">
+        <Save size={14} />
+        Bản nháp lưu trên thiết bị; báo cáo chỉ được ghi nhận khi có biên nhận
+        sau khi gửi.
+      </p>
     </>
   );
 }
-function Stat({
-  label,
-  value,
-  text,
-  green = false,
-}: {
-  label: string;
-  value: number;
-  text: string;
-  green?: boolean;
-}) {
-  return (
-    <div className="card stat-card">
-      <span>{label}</span>
-      <strong className={green ? "text-green" : ""}>
-        {value.toString().padStart(2, "0")}
-      </strong>
-      <small>{text}</small>
-    </div>
-  );
-}
+type PeriodFilter = "todo" | "draft" | "done" | "all";
 function Entry({
   assignment: a,
   data,
