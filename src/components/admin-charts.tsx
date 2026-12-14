@@ -1,15 +1,16 @@
 "use client";
 import { useState, type ReactNode } from "react";
+import { formatMoneyShort, formatNumber, formatRate } from "@/lib/forms";
 import {
-  derived,
-  fieldKey,
-  formatMoneyShort,
-  formatNumber,
-  formatRate,
+  roleRow,
+  roleRows,
+  roleValue,
+  valueOf,
   vehicles,
+  type FormDef,
   type Values,
   type VehicleId,
-} from "@/lib/forms";
+} from "@/lib/form-def";
 import { VehicleIcon } from "./vehicle-report";
 
 export type Tone = "blue" | "green" | "orange" | "aqua" | "violet" | "red" | "gray";
@@ -65,19 +66,26 @@ export const vehicleTone: Record<VehicleId, Tone> = {
  * Có `onPick` thì bấm thẻ để lọc theo loại xe (dashboard admin).
  */
 export function VehicleCards({
+  form,
   values,
   vehicle = "all",
   onPick,
 }: {
+  form: FormDef;
   values: Values;
   vehicle?: VehicleId | "all";
   onPick?: (v: VehicleId | "all") => void;
 }) {
   const rows = vehicles.map((v) => ({
     ...v,
-    d: derived(values, v.id),
-    fee: values[fieldKey(v.id, "lephi")] ?? 0,
+    d: {
+      total: roleValue(form, values, "total", v.id),
+      dvcRate: roleValue(form, values, "dvcRate", v.id),
+      vneidRate: roleValue(form, values, "vneidRate", v.id),
+    },
+    fee: roleValue(form, values, "fee", v.id) ?? 0,
   }));
+  const hasFee = !!roleRow(form, "fee");
   const sum = rows.reduce((s, r) => s + (r.d.total ?? 0), 0);
   return (
     <div className="vehicle-cards">
@@ -116,7 +124,7 @@ export function VehicleCards({
                 <dt>Tổng HS</dt>
                 <dd>{formatNumber(total)}</dd>
               </div>
-              <div className="vc-fee">
+              <div className="vc-fee" hidden={!hasFee}>
                 <dt>Lệ phí</dt>
                 <dd title={`${formatNumber(r.fee)} đồng`}>
                   {formatMoneyShort(r.fee)} đ
@@ -288,30 +296,39 @@ export function Gauge({
   );
 }
 
-/** 4 loại nghiệp vụ tạo nên Tổng hồ sơ; màu theo bảng màu đã kiểm định. */
-const parts = [
-  { id: "dkm", label: "Đăng ký mới", color: "#257de0" },
-  { id: "sangten", label: "Sang tên", color: "#f47230" },
-  { id: "capdoi", label: "Cấp đổi, lại", color: "#00b894" },
-  { id: "thuhoi", label: "Thu hồi", color: "#f2a600" },
-] as const;
+/** Màu đã kiểm định cho tối đa 4 nghiệp vụ; nhiều hơn thì gộp phần còn lại vào "Khác". */
+const PART_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"];
+function recordParts(form: FormDef) {
+  const rows = roleRows(form, "recordPart");
+  const shown = rows.length > 4 ? rows.slice(0, 3) : rows;
+  const rest = rows.length > 4 ? rows.slice(3) : [];
+  return [
+    ...shown.map((r, i) => ({ ids: [r.id], id: r.id, label: r.short || r.label, color: PART_COLORS[i] })),
+    ...(rest.length
+      ? [{ ids: rest.map((r) => r.id), id: "other", label: "Khác", color: PART_COLORS[3] }]
+      : []),
+  ];
+}
 
 /** Cột chồng: Tổng hồ sơ của từng loại xe chia theo nghiệp vụ. */
 export function RecordColumns({
+  form,
   totals,
   vehicle = "all",
   onPick,
 }: {
+  form: FormDef;
   totals: Values;
   vehicle?: VehicleId | "all";
   /** Bỏ trống khi chỉ xem (dashboard đơn vị): cột không lọc được. */
   onPick?: (v: VehicleId | "all") => void;
 }) {
   const [hover, setHover] = useState<string | null>(null);
+  const parts = recordParts(form);
   const cols = vehicles.map((v) => {
     const segs = parts.map((p) => ({
       ...p,
-      value: totals[fieldKey(v.id, p.id)] ?? 0,
+      value: p.ids.reduce((sum, id) => sum + (valueOf(form, totals, id, v.id) ?? 0), 0),
     }));
     return { ...v, segs, total: segs.reduce((s, x) => s + x.value, 0) };
   });

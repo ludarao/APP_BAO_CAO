@@ -3,12 +3,8 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { COOKIE, hash, requireUser, rateLimit } from "@/lib/auth";
 import { body, endpoint, ApiError } from "@/lib/http";
-import {
-  reportSchema,
-  inspectValues,
-  canonicalValues,
-  FORM_VERSION,
-} from "@/lib/forms";
+import { reportSchema } from "@/lib/forms";
+import { canonicalValues, formOfPeriod, inspectValues } from "@/lib/form-def";
 import { Prisma } from "@/generated/prisma/client";
 export const POST = endpoint(async (req) => {
   const user = await requireUser();
@@ -66,7 +62,8 @@ export const POST = endpoint(async (req) => {
       }
       const now = new Date();
       const period = assignment.period;
-      if (period.formVersion !== FORM_VERSION)
+      const form = formOfPeriod(period);
+      if (!form || period.formVersion !== input.formVersion)
         throw new ApiError(
           409,
           "Biểu đã thay đổi. Hãy tải lại để đối chiếu bản nháp.",
@@ -88,14 +85,20 @@ export const POST = endpoint(async (req) => {
           400,
           "Báo cáo đã nộp đủ. Hãy gửi bản cập nhật đầy đủ.",
         );
-      const inspection = inspectValues(input.values);
+      const inspection = inspectValues(form, input.values);
       if (Object.keys(inspection.errors).length)
         throw new ApiError(400, "Có số liệu không hợp lệ.", inspection.errors);
+      if (input.intent === "COMPLETE" && Object.keys(inspection.ruleErrors).length)
+        throw new ApiError(
+          400,
+          Object.values(inspection.ruleErrors)[0],
+          inspection.ruleErrors,
+        );
       if (input.intent === "COMPLETE" && !inspection.complete)
         throw new ApiError(400, "Chưa đủ thông tin để nộp hoàn chỉnh.", {
           missing: inspection.missing,
         });
-      const values = canonicalValues(input.values);
+      const values = canonicalValues(form, input.values);
       const complete = input.intent === "COMPLETE";
       const version = input.version + 1;
       const data = {

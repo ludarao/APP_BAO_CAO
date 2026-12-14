@@ -4,6 +4,7 @@ import {
   metricSummary,
   type DataSource,
 } from "../src/lib/aggregation";
+import { defaultForm as form } from "../src/lib/form-def";
 const parent: DataSource = {
   unitId: "A",
   unit: { code: "A", parentCode: null, scope: "INCLUDES_CHILDREN" },
@@ -20,11 +21,11 @@ const graph = [
   { code: "C", parentCode: "A", scope: "DIRECT" },
 ];
 it("không cộng trùng cả khi cấp trung gian không được giao kỳ", () => {
-  const summary = metricSummary([parent, child], graph);
-  expect(summary.metrics.find((f) => f.key === "moto_dkm")?.value).toBe(10);
+  const summary = metricSummary(form, [parent, child], graph);
+  expect(summary.metrics.find((f: { key: string }) => f.key === "moto_dkm")?.value).toBe(10);
   expect(summary.excluded).toEqual(["B"]);
   expect(
-    metricSummary([child], graph).metrics.find((f) => f.key === "moto_dkm")
+    metricSummary(form, [child], graph).metrics.find((f: { key: string }) => f.key === "moto_dkm")
       ?.value,
   ).toBe(3);
 });
@@ -48,12 +49,12 @@ it("phân biệt tổng 0 với chưa có số liệu và giữ mức thiếu ng
     ...parent,
     report: { ...parent.report!, values: { "moto_dkm": 0 } },
   };
-  const metrics = metricSummary([zero, empty], graph).metrics;
-  expect(metrics.find((f) => f.key === "moto_dkm")).toMatchObject({
+  const metrics = metricSummary(form, [zero, empty], graph).metrics;
+  expect(metrics.find((f: { key: string }) => f.key === "moto_dkm")).toMatchObject({
     value: 0,
     contributors: 1,
     expected: 2,
     missing: 1,
   });
-  expect(metrics.find((f) => f.key === "oto_lephi")?.value).toBeNull();
+  expect(metrics.find((f: { key: string }) => f.key === "oto_lephi_tt")?.value).toBeNull();
 });

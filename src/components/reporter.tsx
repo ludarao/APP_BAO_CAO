@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowLeft,
@@ -20,30 +20,41 @@ import {
   Table2,
 } from "lucide-react";
 import {
-  canonicalValues,
-  derived,
   draftImportSchema,
-  fieldKey,
-  fields,
-  FORM_VERSION,
   formatDate,
   formatDay,
+  formatMoneyShort,
   formatNumber,
   formatRate,
-  inspectValues,
-  initialValues,
   kinds,
   reportSchema,
-  sections,
+} from "@/lib/forms";
+import {
+  canonicalValues,
+  cellKey,
+  defaultForm,
+  formOfPeriod,
+  initialValues,
+  inputCells,
+  inspectValues,
+  isMoneyRow,
+  isRatio,
+  roleRow,
+  roleValue,
+  rowById,
+  valueOf,
   vehicles,
+  type FormDef,
+  type FormRow,
+  type FormSection,
   type Values,
   type VehicleId,
-} from "@/lib/forms";
+} from "@/lib/form-def";
 import {
   NumberInput,
   ValuesMatrix,
   VehicleIcon,
-  allVehicleValues,
+  formatRowValue,
   moneyWords,
 } from "./vehicle-report";
 import { api, downloadJson, loadDraft, saveDraft } from "@/lib/client";
@@ -298,10 +309,13 @@ function Entry({
   notify: (v: string) => void;
 }) {
   const p = a.period;
-  const key = `${data.me.id}:${a.unitId}:${p.id}:v${FORM_VERSION}`;
+  const parsedForm = useMemo(() => formOfPeriod(p), [p]);
+  const form = parsedForm ?? defaultForm;
+  const formVersion = p.formVersion;
+  const key = `${data.me.id}:${a.unitId}:${p.id}:v${formVersion}`;
   function initial(): Draft {
     return {
-      values: initialValues(a.report?.values || {}),
+      values: initialValues(form, a.report?.values || {}),
       notes: {
         highlights: "",
         difficulties: "",
@@ -310,7 +324,7 @@ function Entry({
       },
       reporterName: a.report?.reporterName || "",
       version: a.report?.version || 0,
-      formVersion: FORM_VERSION,
+      formVersion,
       unitId: a.unitId,
       periodId: p.id,
     };
@@ -329,6 +343,7 @@ function Entry({
     } | null>(null),
     [showHistory, setShowHistory] = useState(false),
     [history, setHistory] = useState<Record<string, unknown>[]>([]),
+    [historyForm, setHistoryForm] = useState<FormDef | null>(null),
     [conflict, setConflict] = useState(false);
   const latest = useRef(draft),
     importer = useRef<HTMLInputElement>(null),
@@ -340,7 +355,7 @@ function Entry({
         if (!alive) return;
         if (
           saved &&
-          saved.formVersion === FORM_VERSION &&
+          saved.formVersion === formVersion &&
           saved.unitId === a.unitId &&
           saved.periodId === p.id
         ) {
@@ -349,7 +364,7 @@ function Entry({
             reporterPhone?: string;
           };
           void _phone;
-          setDraft({ ...rest, values: initialValues(rest.values) });
+          setDraft({ ...rest, values: initialValues(form, rest.values) });
           if (saved.version !== (a.report?.version || 0)) setConflict(true);
         }
         setReady(true);
@@ -365,7 +380,7 @@ function Entry({
     return () => {
       alive = false;
     };
-  }, [key, a.unitId, p.id, a.report?.version, notify]);
+  }, [key, a.unitId, p.id, a.report?.version, notify, form, formVersion]);
   useEffect(() => {
     latest.current = draft;
     if (!ready) return;
@@ -404,18 +419,19 @@ function Entry({
       target?.scrollIntoView({ block: "center", behavior: "smooth" });
     }
   }, [vehicle]);
-  const check = inspectValues(canonicalValues(draft.values));
-  const all = allVehicleValues(draft.values);
-  const overall = derived(all, "oto");
-  const issues = fields
-    .filter((f) => check.errors[f.key] || check.warnings[f.key])
-    .map((f) => ({
-      key: f.key,
-      vehicle: vehicles.find((v) => v.id === f.vehicle)!.short,
-      label: f.label,
-      message: check.errors[f.key] || check.warnings[f.key],
-      error: !!check.errors[f.key],
-    }));
+  const check = inspectValues(form, canonicalValues(form, draft.values));
+  const problems = { ...check.warnings, ...check.ruleErrors, ...check.errors };
+  const issues = Object.entries(problems).map(([k, message]) => {
+    const where = describeKey(form, k);
+    return {
+      key: k,
+      vehicle: where.vehicle,
+      label: where.label,
+      message,
+      error: !!(check.errors[k] || check.ruleErrors[k]),
+    };
+  });
+  const ruleErrorCount = Object.keys(check.ruleErrors).length;
   const change = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch, pending: undefined }));
     setReceipt(null);
@@ -441,7 +457,12 @@ function Entry({
     ).sort((x, y) => Number(x.dataset.order) - Number(y.dataset.order));
     const next = inputs[inputs.indexOf(input) + (back ? -1 : 1)];
     if (!next) return false;
-    const nextVehicle = next.dataset.vehicle as VehicleId;
+    const nextVehicle = next.dataset.vehicle as VehicleId | "unit";
+    if (nextVehicle === "unit") {
+      next.focus();
+      next.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      return true;
+    }
     if (nextVehicle !== vehicle) setVehicle(nextVehicle);
     if (next.offsetParent === null) {
       // Trên điện thoại chỉ hiện một loại xe: chuyển loại xe rồi đặt con trỏ.
@@ -452,7 +473,7 @@ function Entry({
     next.scrollIntoView({ block: "nearest", behavior: "smooth" });
     return true;
   };
-  const vehicleStatus = (id: VehicleId) => stateOf(draft.values, check, id);
+  const vehicleStatus = (id: VehicleId) => stateOf(form, draft.values, check, id);
   // Kiểm tra trước thông tin người nhập để báo lỗi cụ thể thay vì lỗi chung.
   const contactProblems = [
     draft.reporterName.trim().length < 2 ? "Nhập họ tên người nhập." : "",
@@ -465,13 +486,13 @@ function Entry({
       if (
         value.unitId !== a.unitId ||
         value.periodId !== p.id ||
-        value.formVersion !== FORM_VERSION
+        value.formVersion !== formVersion
       )
         throw new Error("File không thuộc đơn vị, kỳ hoặc phiên bản biểu này.");
       const parsed = draftImportSchema.parse(value);
       change({
         ...parsed,
-        values: initialValues(parsed.values),
+        values: initialValues(form, parsed.values),
         unitId: a.unitId,
         pending: undefined,
       });
@@ -486,10 +507,10 @@ function Entry({
     try {
       const payload = {
         periodId: p.id,
-        formVersion: FORM_VERSION,
+        formVersion,
         version: draft.version,
         intent,
-        values: canonicalValues(draft.values),
+        values: canonicalValues(form, draft.values),
         notes: draft.notes,
         reporterName: draft.reporterName,
       };
@@ -540,7 +561,7 @@ function Entry({
       if (server) {
         const next = {
           ...initial(),
-          values: initialValues(server.values),
+          values: initialValues(form, server.values),
           notes: { ...initial().notes, ...server.notes },
           reporterName: server.reporterName,
           version: server.version,
@@ -564,10 +585,17 @@ function Entry({
     try {
       const result = await api(`/api/admin/history?reportId=${a.report.id}`);
       setHistory(result.revisions);
+      if (result.form) setHistoryForm(result.form);
     } catch (e) {
       notify((e as Error).message);
     }
   }
+  if (!parsedForm)
+    return (
+      <div className="empty">
+        Kỳ này dùng biểu cũ không còn nhập được. Hãy liên hệ quản trị viên.
+      </div>
+    );
   if (!ready) return <div className="empty">Đang khôi phục bản nháp…</div>;
   const warningCount = Object.keys(check.warnings).length;
   return (
@@ -651,38 +679,56 @@ function Entry({
       )}
       <div className="stats five ent-kpis">
         {[
-          {
-            label: "Tổng hồ sơ",
-            value: formatNumber(overall.total),
-            text: `${vehicles.length} loại xe`,
-          },
-          {
-            label: "Lệ phí",
-            value: moneyShort(all[fieldKey("oto", "lephi")]),
-            text: "Toàn trình và trực tiếp",
-          },
-          {
-            label: "Tỷ lệ dịch vụ công",
-            value: formatRate(overall.dvcRate),
-            text: `${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp`,
-            over: (overall.dvcRate ?? 0) > 1,
-          },
-          {
-            label: "Tỷ lệ đánh giá VNeID",
-            value: formatRate(overall.vneidRate),
-            text: `${formatNumber(all[fieldKey("oto", "vneid")])} hồ sơ đánh giá`,
-            over: (overall.vneidRate ?? 0) > 1,
-          },
+          ...(roleRow(form, "total")
+            ? [
+                {
+                  label: "Tổng hồ sơ",
+                  value: formatNumber(roleValue(form, draft.values, "total", "all")),
+                  text: `${vehicles.length} loại xe`,
+                },
+              ]
+            : []),
+          ...(roleRow(form, "fee")
+            ? [
+                {
+                  label: "Lệ phí",
+                  value: formatMoneyShort(roleValue(form, draft.values, "fee", "all") ?? 0),
+                  text: roleRow(form, "fee")!.label,
+                },
+              ]
+            : []),
+          ...(roleRow(form, "dvcRate")
+            ? [
+                {
+                  label: "Tỷ lệ dịch vụ công",
+                  value: formatRate(roleValue(form, draft.values, "dvcRate", "all")),
+                  text: `${formatNumber(roleValue(form, draft.values, "dvcTotal", "all"))} hồ sơ qua DVC`,
+                  over: (roleValue(form, draft.values, "dvcRate", "all") ?? 0) > 1,
+                },
+              ]
+            : []),
+          ...(roleRow(form, "vneidRate")
+            ? [
+                {
+                  label: "Tỷ lệ đánh giá VNeID",
+                  value: formatRate(roleValue(form, draft.values, "vneidRate", "all")),
+                  text: "Trên tổng hồ sơ qua DVC",
+                  over: (roleValue(form, draft.values, "vneidRate", "all") ?? 0) > 1,
+                },
+              ]
+            : []),
           {
             label: "Đã nhập",
             value: `${check.completed}/${check.required}`,
-            text: warningCount
-              ? `${warningCount} ô cần kiểm tra`
-              : check.complete
-                ? "Đủ số liệu"
-                : `Còn ${check.missing.length} ô trống`,
-            pill: warningCount ? "down" : check.complete ? "up" : "",
-          },
+            text: ruleErrorCount
+              ? `${ruleErrorCount} ô sai ràng buộc`
+              : warningCount
+                ? `${warningCount} ô cần kiểm tra`
+                : check.complete
+                  ? "Đủ số liệu"
+                  : `Còn ${check.missing.length} ô trống`,
+            pill: ruleErrorCount || warningCount ? "down" : check.complete ? "up" : "",
+          } as { label: string; value: string; text: string; over?: boolean; pill?: string },
         ].map((k) => (
           <div className="card stat-card" key={k.label}>
             <span>{k.label}</span>
@@ -753,10 +799,11 @@ function Entry({
               </tr>
             </thead>
             <tbody>
-              {sections.map((sec, si) => (
+              {form.sections.map((sec, si) => (
                 <SectionRows
                   key={sec.id}
                   index={si + 1}
+                  form={form}
                   section={sec}
                   values={draft.values}
                   check={check}
@@ -882,7 +929,23 @@ function Entry({
               </div>
             </div>
           )}
-          {!check.complete && (
+          {!!ruleErrorCount && (
+            <div className="alert danger">
+              <AlertCircle size={18} />
+              <div>
+                <strong>Chưa nộp đủ được: số liệu sai ràng buộc</strong>
+                {Object.entries(check.ruleErrors).map(([k, m]) => {
+                  const w = describeKey(form, k);
+                  return (
+                    <p key={k}>
+                      {w.vehicle} · {w.label}: {m}
+                    </p>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {!check.complete && !ruleErrorCount && (
             <div className="alert warning">
               <AlertCircle size={18} />
               <span>
@@ -897,18 +960,18 @@ function Entry({
               <AlertTriangle size={18} />
               <div>
                 <strong>Có {warningCount} ô nên kiểm tra lại</strong>
-                {Object.entries(check.warnings).map(([k, m]) => (
-                  <p key={k}>
-                    {fields.find((f) => f.key === k)?.code}: {m}
-                  </p>
-                ))}
+                {Object.entries(check.warnings).map(([k, m]) => {
+                  const w = describeKey(form, k);
+                  return (
+                    <p key={k}>
+                      {w.vehicle} · {w.label}: {m}
+                    </p>
+                  );
+                })}
               </div>
             </div>
           )}
-          <ValuesMatrix
-            values={draft.values}
-            highlight={{ ...check.warnings, ...check.errors }}
-          />
+          <ValuesMatrix form={form} values={draft.values} highlight={problems} />
           <p className="muted">
             Hệ thống ghi nhận thời gian máy chủ nhận được báo cáo. Soạn trước
             hạn nhưng gửi sau hạn vẫn có thể được ghi nhận muộn.
@@ -922,7 +985,7 @@ function Entry({
             </button>
             <button
               className="button"
-              disabled={busy || !check.complete || !!contactProblems.length}
+              disabled={busy || !check.complete || !!contactProblems.length || !!ruleErrorCount}
               onClick={() => submit("COMPLETE")}
             >
               <Send size={17} />
@@ -951,7 +1014,7 @@ function Entry({
                   {formatDate(String(r.receivedAt))} · {String(r.reporterName)}
                 </summary>
                 <p>Hạn lúc nhận: {formatDate(String(r.dueAt))}</p>
-                <ValuesMatrix values={r.values as Values} />
+                <ValuesMatrix form={historyForm ?? form} values={r.values as Values} />
               </details>
             ))
           )}
@@ -961,18 +1024,35 @@ function Entry({
   );
 }
 
+/** Khóa ô (vd "oto_tt_dkm", "unit_pakn") → tên loại xe và chỉ tiêu để báo lỗi. */
+function describeKey(form: FormDef, key: string) {
+  if (key.startsWith("unit_"))
+    return { vehicle: "Chung", label: rowById(form, key.slice(5))?.label || key };
+  const i = key.indexOf("_");
+  const v = vehicles.find((x) => x.id === key.slice(0, i));
+  return {
+    vehicle: v?.short || "",
+    label: rowById(form, key.slice(i + 1))?.label || key,
+  };
+}
+
 type VehicleState = ReturnType<typeof stateOf>;
 function stateOf(
+  form: FormDef,
   values: Values,
   check: ReturnType<typeof inspectValues>,
   id: VehicleId,
 ) {
-  const keys = fields.filter((f) => f.vehicle === id).map((f) => f.key);
+  const keys = inputCells(form)
+    .filter((c) => c.vehicle === id)
+    .map((c) => c.key);
+  const prefix = `${id}_`;
+  const count = (m: Record<string, string>) =>
+    Object.keys(m).filter((k) => k.startsWith(prefix)).length;
   return {
     missing: keys.filter((k) => values[k] == null).length,
-    errors: keys.filter((k) => check.errors[k]).length,
-    warnings: keys.filter((k) => check.warnings[k]).length,
-    total: derived(values, id).total,
+    errors: count(check.errors) + count(check.ruleErrors),
+    warnings: count(check.warnings),
   };
 }
 const statusClass = (st: VehicleState) =>
@@ -985,20 +1065,10 @@ const statusTitle = (st: VehicleState) =>
       : st.missing
         ? `Còn ${st.missing} ô trống`
         : "Đã nhập đủ";
-/** Tiền viết gọn cho thẻ chỉ số: 12.500.000 → "12,5 tr". */
-function moneyShort(value: number | null | undefined) {
-  if (!value) return "0";
-  if (value >= 1e9)
-    return `${(value / 1e9).toLocaleString("vi-VN", { maximumFractionDigits: 2 })} tỷ`;
-  if (value >= 1e6)
-    return `${(value / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} tr`;
-  return value.toLocaleString("vi-VN");
-}
-const metricOrder = fields
-  .filter((f) => f.vehicle === "oto")
-  .map((f) => f.metric);
+
 function SectionRows({
   index,
+  form,
   section,
   values,
   check,
@@ -1006,108 +1076,135 @@ function SectionRows({
   onEnter,
 }: {
   index: number;
-  section: (typeof sections)[number];
+  form: FormDef;
+  section: FormSection;
   values: Values;
   check: ReturnType<typeof inspectValues>;
   setValue: (key: string, value: number | null) => void;
   onEnter: (input: HTMLInputElement, back?: boolean) => boolean;
 }) {
-  const metrics = fields.filter(
-    (f) => f.vehicle === "oto" && f.section === section.id,
-  );
-  const all = allVehicleValues(values);
-  const derivedRow = (
-    label: string,
-    hint: string,
-    pick: (d: ReturnType<typeof derived>) => string,
-    over?: (d: ReturnType<typeof derived>) => boolean,
-  ) => (
-    <tr className="ent-derived">
-      <th scope="row">
-        {label}
-        <small>{hint}</small>
-      </th>
-      {vehicles.map((v) => {
-        const d = derived(values, v.id);
-        return (
-          <td key={v.id} className={`col-${v.id} ${over?.(d) ? "over" : ""}`}>
-            {pick(d)}
-          </td>
-        );
-      })}
-      <td className="col-sum">{pick(derived(all, "oto"))}</td>
-    </tr>
-  );
+  const rows = form.rows.filter((r) => r.section === section.id);
+  const vehicleInputs = form.rows.filter((r) => !r.calc && r.scope === "vehicle");
+  const unitInputs = form.rows.filter((r) => !r.calc && r.scope === "unit");
+  const problem = (k: string) =>
+    check.errors[k] || check.ruleErrors[k] || check.warnings[k];
+  const isError = (k: string) => !!(check.errors[k] || check.ruleErrors[k]);
+  const hint = (row: FormRow) => row.hint && <small>{row.hint}</small>;
+  const input = (row: FormRow, vehicle: VehicleId | null, order: number) => {
+    const k = cellKey(row, vehicle);
+    const money = row.unit === "money";
+    return (
+      <>
+        <NumberInput
+          field={{
+            key: k,
+            label: `${vehicle ? vehicles.find((v) => v.id === vehicle)!.name : "Chung đơn vị"} · ${row.label}`,
+            money,
+            vehicle: vehicle ?? "unit",
+          }}
+          value={values[k]}
+          invalid={isError(k)}
+          onChange={(value) => setValue(k, value)}
+          onEnter={onEnter}
+          order={order}
+          compact
+        />
+        {money && !!values[k] && <span className="ent-words">{moneyWords(values[k])}</span>}
+      </>
+    );
+  };
   return (
     <>
       <tr className="ent-section">
         <th colSpan={6} scope="rowgroup">
           <span>{index}</span>
           {section.name}
+          {section.description && <em>{section.description}</em>}
         </th>
       </tr>
-      {metrics.map((m) => (
-        <tr key={m.metric}>
-          <th scope="row">
-            {m.metric === "lephi" ? "Lệ phí (đồng)" : m.label}
-            {(m.metric === "lephi" ? "Toàn trình và trực tiếp" : m.hint) && (
-              <small>
-                {m.metric === "lephi" ? "Toàn trình và trực tiếp" : m.hint}
-              </small>
-            )}
-          </th>
-          {vehicles.map((v, vi) => {
-            const f = fields.find((x) => x.key === fieldKey(v.id, m.metric))!;
-            const message = check.errors[f.key] || check.warnings[f.key];
-            const order = vi * 100 + metricOrder.indexOf(m.metric);
-            return (
+      {rows.map((row) => {
+        if (row.scope === "unit") {
+          const k = cellKey(row, null);
+          const m = problem(k);
+          return (
+            <tr key={row.id} className={row.calc ? "ent-derived ent-unit" : "ent-unit"}>
+              <th scope="row">
+                {row.label}
+                {hint(row)}
+              </th>
               <td
-                key={v.id}
-                className={`col-${v.id} ${check.errors[f.key] ? "error" : message ? "warn" : ""}`}
-                title={message || undefined}
+                colSpan={4}
+                className={`col-unit ${isError(k) ? "error" : m ? "warn" : ""}`}
+                title={m || undefined}
               >
-                <NumberInput
-                  field={f}
-                  value={values[f.key]}
-                  invalid={!!check.errors[f.key]}
-                  onChange={(value) => setValue(f.key, value)}
-                  onEnter={onEnter}
-                  order={order}
-                  compact
-                />
-                {f.money && !!values[f.key] && (
-                  <span className="ent-words">{moneyWords(values[f.key])}</span>
+                {row.calc ? (
+                  formatRowValue(form, row, valueOf(form, values, row.id, "all"))
+                ) : (
+                  <div className="ent-unit-input">
+                    {input(row, null, 400 + unitInputs.indexOf(row))}
+                    <span>Chung cho cả đơn vị</span>
+                  </div>
                 )}
               </td>
-            );
-          })}
-          <td className="col-sum">
-            {formatNumber(all[fieldKey("oto", m.metric)])}
-          </td>
-        </tr>
-      ))}
-      {section.id === "records" &&
-        derivedRow(
-          "Tổng hồ sơ",
-          "ĐKM + Sang tên + Cấp đổi + Thu hồi",
-          (d) => formatNumber(d.total),
-        )}
-      {section.id === "public" && (
-        <>
-          {derivedRow(
-            "Tỷ lệ DVC",
-            "Trường hợp DVC / Tổng hồ sơ",
-            (d) => formatRate(d.dvcRate),
-            (d) => (d.dvcRate ?? 0) > 1,
-          )}
-          {derivedRow(
-            "Tỷ lệ đánh giá VNeID",
-            "Hồ sơ đánh giá / Trường hợp DVC",
-            (d) => formatRate(d.vneidRate),
-            (d) => (d.vneidRate ?? 0) > 1,
-          )}
-        </>
-      )}
+              <td className="col-sum">
+                {formatRowValue(form, row, valueOf(form, values, row.id, "all"))}
+              </td>
+            </tr>
+          );
+        }
+        if (row.calc)
+          return (
+            <tr key={row.id} className="ent-derived">
+              <th scope="row">
+                {row.label}
+                {hint(row)}
+              </th>
+              {vehicles.map((v) => {
+                const k = cellKey(row, v.id);
+                const value = valueOf(form, values, row.id, v.id);
+                const m = problem(k);
+                return (
+                  <td
+                    key={v.id}
+                    className={`col-${v.id} ${isError(k) ? "error" : m || (isRatio(row) && (value ?? 0) > 1) ? "over" : ""}`}
+                    title={m || undefined}
+                  >
+                    {formatRowValue(form, row, value)}
+                  </td>
+                );
+              })}
+              <td className="col-sum">
+                {formatRowValue(form, row, valueOf(form, values, row.id, "all"))}
+              </td>
+            </tr>
+          );
+        return (
+          <tr key={row.id}>
+            <th scope="row">
+              {row.label}
+              {hint(row)}
+            </th>
+            {vehicles.map((v, vi) => {
+              const k = cellKey(row, v.id);
+              const m = problem(k);
+              return (
+                <td
+                  key={v.id}
+                  className={`col-${v.id} ${isError(k) ? "error" : m ? "warn" : ""}`}
+                  title={m || undefined}
+                >
+                  {input(row, v.id, vi * 100 + vehicleInputs.indexOf(row))}
+                </td>
+              );
+            })}
+            <td className="col-sum">
+              {isMoneyRow(form, row)
+                ? formatNumber(valueOf(form, values, row.id, "all"))
+                : formatNumber(valueOf(form, values, row.id, "all"))}
+            </td>
+          </tr>
+        );
+      })}
     </>
   );
 }

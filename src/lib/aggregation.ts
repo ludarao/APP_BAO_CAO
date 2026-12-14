@@ -1,4 +1,4 @@
-import { fields, type Values } from "./forms";
+import { inputCells, type FormDef, type Values } from "./form-def";
 export type GraphUnit = {
   code: string;
   parentCode: string | null;
@@ -40,6 +40,7 @@ export function aggregateScope<T extends DataSource>(
   };
 }
 export function metricSummary<T extends DataSource>(
+  form: FormDef,
   sources: T[],
   graph: GraphUnit[],
   includeDrafts = false,
@@ -49,12 +50,12 @@ export function metricSummary<T extends DataSource>(
     graph,
     includeDrafts,
   );
-  const metrics = fields.map((f) => {
+  const metrics = inputCells(form).map((f) => {
     const values = selected
       .map((a) => (a.report!.values as Values)[f.key])
       .filter((v): v is number => typeof v === "number");
     return {
-      ...f,
+      key: f.key,
       value: values.length ? values.reduce((s, v) => s + v, 0) : null,
       contributors: values.length,
       expected: scope.length,

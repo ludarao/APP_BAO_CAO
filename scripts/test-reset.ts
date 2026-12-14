@@ -6,7 +6,7 @@ import { Client } from "pg";
 import { hash as passwordHash } from "bcryptjs";
 import { db } from "../src/lib/db";
 import { hash } from "../src/lib/auth";
-import { applicableFields, fields, FORM_VERSION } from "../src/lib/forms";
+import { defaultForm, inputCells, DEFAULT_FORM_VERSION as FORM_VERSION } from "../src/lib/form-def";
 const original = new URL(process.env.DATABASE_URL!);
 assert.ok(
   ["127.0.0.1", "localhost"].includes(original.hostname),
@@ -123,7 +123,8 @@ async function main() {
       opensAt: new Date(Date.now() - 60000),
       dueAt: new Date(Date.now() + 60000),
       closesAt: new Date(Date.now() + 120000),
-      formSnapshot: fields,
+      formVersion: FORM_VERSION,
+      formSnapshot: defaultForm,
     },
   });
   const assignment = await db().assignment.create({
@@ -134,7 +135,7 @@ async function main() {
     },
   });
   const values = Object.fromEntries(
-    applicableFields().map((f) => [
+    inputCells(defaultForm).map((f) => [
       f.key,
       0,
     ]),

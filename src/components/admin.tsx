@@ -29,6 +29,7 @@ import type { Assignment, Bootstrap, Period, Unit } from "@/lib/types";
 import { Modal } from "./portal";
 import ScheduleSettings from "./schedule-settings";
 import { ValuesMatrix } from "./vehicle-report";
+import type { FormDef } from "@/lib/form-def";
 
 type Props = {
   data: Bootstrap;
@@ -85,7 +86,8 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
         detail: unknown;
       }[]
     >([]),
-    [revisions, setRevisions] = useState<Record<string, unknown>[]>([]);
+    [revisions, setRevisions] = useState<Record<string, unknown>[]>([]),
+    [revisionForm, setRevisionForm] = useState<FormDef | null>(null);
   const [page, setPage] = useState(0);
   useEffect(() => {
     setPage(0);
@@ -172,6 +174,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     try {
       const r = await api(`/api/admin/history?reportId=${a.report.id}`);
       setRevisions(r.revisions);
+      setRevisionForm(r.form);
       setModal("history");
     } catch (e) {
       notify((e as Error).message);
@@ -1011,7 +1014,11 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                 {formatDate(String(r.receivedAt))} · {String(r.reporterName)}
               </summary>
               <p>Hạn lúc gửi: {formatDate(String(r.dueAt))}</p>
-              <ValuesMatrix values={r.values as Values} />
+              {revisionForm ? (
+                <ValuesMatrix form={revisionForm} values={r.values as Values} />
+              ) : (
+                <p className="muted">Biểu cũ, không hiển thị được bảng số liệu.</p>
+              )}
               {Object.entries(r.notes as Record<string, string>)
                 .filter(([, v]) => v)
                 .map(([k, v]) => (

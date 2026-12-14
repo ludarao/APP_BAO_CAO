@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { endpoint, ApiError } from "@/lib/http";
 import { metricSummary } from "@/lib/aggregation";
+import { formOfPeriod } from "@/lib/form-def";
 export const GET = endpoint(async (req) => {
   await requireUser(true);
   const query = new URL(req.url).searchParams,
@@ -44,7 +45,10 @@ export const GET = endpoint(async (req) => {
         throw new ApiError(404, "Đơn vị không thuộc kỳ báo cáo này.");
       const input = selectedUnit ? [selectedUnit] : period.assignments;
       const includeDrafts = query.get("drafts") === "true";
-      const summary = metricSummary(input, graph, includeDrafts);
+      const form = formOfPeriod(period);
+      if (!form)
+        throw new ApiError(400, "Kỳ này dùng biểu cũ (bản 1), không còn hiển thị được.");
+      const summary = metricSummary(form, input, graph, includeDrafts);
       const notes = selectedUnit?.report
         ? await tx.report.findUnique({
             where: { id: selectedUnit.report.id },
@@ -59,7 +63,9 @@ export const GET = endpoint(async (req) => {
           startAt: period.startAt,
           endAt: period.endAt,
           dueAt: period.dueAt,
+          formVersion: period.formVersion,
         },
+        form,
         units: period.assignments.map((a) => ({
           id: a.unitId,
           code: a.unit.code,

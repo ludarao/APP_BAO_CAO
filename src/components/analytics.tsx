@@ -17,24 +17,23 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/client";
 import {
-  derived,
-  fieldKey,
   formatDate,
   formatDay,
   formatMoneyShort,
   formatNumber,
   formatRate,
+} from "@/lib/forms";
+import {
+  defaultForm,
+  roleValue,
   vehicles,
-  type Field,
+  type FormDef,
+  type Role,
   type Values,
   type VehicleId,
-} from "@/lib/forms";
+} from "@/lib/form-def";
 import type { Bootstrap } from "@/lib/types";
-import {
-  ValuesMatrix,
-  VehicleIcon,
-  allVehicleValues,
-} from "./vehicle-report";
+import { ValuesMatrix, VehicleIcon } from "./vehicle-report";
 import {
   RankingChart,
   VehicleBars,
@@ -53,13 +52,15 @@ import {
   RecordColumns,
   VehicleCards,
 } from "./admin-charts";
-type Metric = Field & {
+type Metric = {
+  key: string;
   value: number | null;
   contributors: number;
   expected: number;
   missing: number;
 };
 interface Summary {
+  form: FormDef;
   period: { id: string; title: string; startAt: string; endAt: string };
   units: {
     id: string;
@@ -140,21 +141,23 @@ export default function Analytics({
   const totals: Values = Object.fromEntries(
     (result?.metrics || []).map((f) => [f.key, f.value]),
   );
-  const all = allVehicleValues(totals);
-  const overall = derived(all, "oto");
+  const form = result?.form ?? defaultForm;
+  const R = (role: Role, col: VehicleId | "all" = "all") =>
+    roleValue(form, totals, role, col);
   const missingSources = Math.max(
     0,
     ...(result?.metrics || []).map((f) => f.missing),
   );
   // Sắp xếp đơn vị theo cột đang chọn; ô trống luôn nằm cuối.
   const sortedRows = [...(result?.rows || [])]
-    .map((r) => ({ ...r, sortValue: columnValue(r.values, vehicle, sortKey) }))
+    .map((r) => ({ ...r, sortValue: columnValue(form, r.values, vehicle, sortKey) }))
     .sort((a, b) => {
       if (a.sortValue == null) return b.sortValue == null ? 0 : 1;
       if (b.sortValue == null) return -1;
       return desc ? b.sortValue - a.sortValue : a.sortValue - b.sortValue;
     });
-  const sortLabel = unitColumns.find((c) => c.id === sortKey)!.long;
+  const sortLabel =
+    unitColumns(form).find((c) => c.id === sortKey)?.long ?? "";
   const vehicleLabel =
     vehicle === "all"
       ? "cộng 4 loại xe"
@@ -282,7 +285,7 @@ export default function Analytics({
                 label="Tổng hồ sơ"
                 value={
                   <>
-                    {formatNumber(overall.total)}
+                    {formatNumber(R("total"))}
                     <small>hồ sơ</small>
                   </>
                 }
@@ -294,8 +297,8 @@ export default function Analytics({
                 label="Tỷ lệ DVC"
                 value={
                   <>
-                    {formatRate(overall.dvcRate)}
-                    <small>({formatNumber(all[fieldKey("oto", "dvc")])} HS)</small>
+                    {formatRate(R("dvcRate"))}
+                    <small>({formatNumber(R("dvcTotal"))} HS)</small>
                   </>
                 }
                 sub="Trên tổng hồ sơ"
@@ -306,8 +309,8 @@ export default function Analytics({
                 label="Tỷ lệ VNeID"
                 value={
                   <>
-                    {formatRate(overall.vneidRate)}
-                    <small>({formatNumber(all[fieldKey("oto", "vneid")])} HS)</small>
+                    {formatRate(R("vneidRate"))}
+                    <small>(trên {formatNumber(R("dvcTotal"))} HS DVC)</small>
                   </>
                 }
                 sub="Đánh giá trên hồ sơ DVC"
@@ -318,29 +321,29 @@ export default function Analytics({
                 label="Xử phạt"
                 value={
                   <>
-                    {formatNumber(all[fieldKey("oto", "xp_th")])}
+                    {formatNumber(R("penaltyCount"))}
                     <small>trường hợp</small>
                   </>
                 }
-                title={`${formatNumber(all[fieldKey("oto", "xp_tien")])} đồng`}
-                sub={`Số tiền ${formatMoneyShort(all[fieldKey("oto", "xp_tien")])} đ`}
+                title={`${formatNumber(R("penaltyMoney"))} đồng`}
+                sub={`Số tiền ${formatMoneyShort(R("penaltyMoney"))} đ`}
               />
               <KpiTile
                 hero
                 icon={<Wallet size={18} />}
                 tone="orange"
                 label="Tổng lệ phí thu"
-                value={`${formatMoneyShort(all[fieldKey("oto", "lephi")])} đ`}
-                title={`${formatNumber(all[fieldKey("oto", "lephi")])} đồng`}
+                value={`${formatMoneyShort(R("fee"))} đ`}
+                title={`${formatNumber(R("fee"))} đồng`}
                 sub={vehicles
                   .map(
                     (v) =>
-                      `${v.short}: ${formatMoneyShort(totals[fieldKey(v.id, "lephi")])}`,
+                      `${v.short}: ${formatMoneyShort(R("fee", v.id))}`,
                   )
                   .join(" · ")}
               />
             </div>
-            <VehicleCards values={totals} vehicle={vehicle} onPick={setVehicle} />
+            <VehicleCards form={form} values={totals} vehicle={vehicle} onPick={setVehicle} />
             <div className="chart-row">
               {!unitId ? (
                 <section className="card chart-card">
@@ -372,14 +375,14 @@ export default function Analytics({
                   </header>
                   <div className="gauges">
                     <Gauge
-                      value={overall.dvcRate}
+                      value={R("dvcRate")}
                       label="Tỷ lệ DVC"
-                      sub={`${formatNumber(all[fieldKey("oto", "dvc")])} / ${formatNumber(overall.total)} hồ sơ`}
+                      sub={`${formatNumber(R("dvcTotal"))} / ${formatNumber(R("total"))} hồ sơ`}
                     />
                     <Gauge
-                      value={overall.vneidRate}
+                      value={R("vneidRate")}
                       label="Tỷ lệ VNeID"
-                      sub={`${formatNumber(all[fieldKey("oto", "vneid")])} / ${formatNumber(all[fieldKey("oto", "dvc")])} trường hợp DVC`}
+                      sub={`Trên ${formatNumber(R("dvcTotal"))} hồ sơ qua DVC`}
                     />
                   </div>
                 </section>
@@ -430,6 +433,7 @@ export default function Analytics({
                   <p>Tổng hồ sơ chia theo nghiệp vụ</p>
                 </header>
                 <RecordColumns
+                  form={form}
                   totals={totals}
                   vehicle={vehicle}
                   onPick={setVehicle}
@@ -520,7 +524,7 @@ export default function Analytics({
                           setDesc(true);
                         }}
                       >
-                        {unitColumns.map((c) => (
+                        {unitColumns(form).map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.long}
                           </option>
@@ -558,6 +562,7 @@ export default function Analytics({
                   <div>
                     <h3>Xếp hạng đơn vị</h3>
                     <RankingChart
+                      form={form}
                       rows={result.rows}
                       totals={totals}
                       vehicle={vehicle}
@@ -569,6 +574,7 @@ export default function Analytics({
                   <div>
                     <h3>Theo loại xe · toàn bộ</h3>
                     <VehicleBars
+                      form={form}
                       totals={totals}
                       column={sortKey}
                       vehicle={vehicle}
@@ -591,7 +597,7 @@ export default function Analytics({
                   </p>
                 </div>
               </div>
-              <ValuesMatrix values={totals} />
+              <ValuesMatrix form={form} values={totals} />
             </section>
             {!unitId && (
               <section className="card analytics-table">
@@ -610,7 +616,7 @@ export default function Analytics({
                       <tr>
                         <th className="rank-col">#</th>
                         <th>Đơn vị</th>
-                        {unitColumns.map((c) => {
+                        {unitColumns(form).map((c) => {
                           const active = c.id === sortKey;
                           return (
                             <th
@@ -659,20 +665,20 @@ export default function Analytics({
                               <small className="text-amber"> · gửi tạm</small>
                             )}
                           </td>
-                          {unitColumns.map((c) => {
-                            const v = columnValue(r.values, vehicle, c.id);
+                          {unitColumns(form).map((c) => {
+                            const v = columnValue(form, r.values, vehicle, c.id);
                             return (
                               <td
                                 key={c.id}
-                                title={fullColumn(c.id, v)}
+                                title={fullColumn(form, c.id, v)}
                                 className={[
-                                  c.id === "total" || isRate(c.id)
+                                  c.derived
                                     ? "derived-cell"
                                     : "",
                                   c.id === sortKey ? "sorted" : "",
                                 ].join(" ")}
                               >
-                                {formatColumn(c.id, v)}
+                                {formatColumn(form, c.id, v)}
                               </td>
                             );
                           })}
@@ -682,11 +688,11 @@ export default function Analytics({
                         <tr className="derived">
                           <td className="rank-col" />
                           <td>Tổng cộng</td>
-                          {unitColumns.map((c) => {
-                            const v = columnValue(totals, vehicle, c.id);
+                          {unitColumns(form).map((c) => {
+                            const v = columnValue(form, totals, vehicle, c.id);
                             return (
-                              <td key={c.id} title={fullColumn(c.id, v)}>
-                                {formatColumn(c.id, v)}
+                              <td key={c.id} title={fullColumn(form, c.id, v)}>
+                                {formatColumn(form, c.id, v)}
                               </td>
                             );
                           })}
