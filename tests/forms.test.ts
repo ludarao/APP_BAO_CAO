@@ -1,85 +1,114 @@
 import { describe, expect, it } from "vitest";
 import {
-  applicableFields,
-  canonicalValues,
-  derived,
-  inspectValues,
-  initialValues,
-  fields,
-  vehicles,
   slug,
   timing,
   reportSchema,
   draftImportSchema,
-  FORM_VERSION,
 } from "../src/lib/forms";
-describe("Biểu đăng ký xe theo file Excel mẫu", () => {
-  it("4 loại xe × 11 ô nhập, khóa không trùng", () => {
-    expect(vehicles.map((v) => v.name)).toEqual([
-      "Ô tô",
-      "Mô tô",
-      "Xe máy điện",
-      "Xe khác",
+import {
+  canonicalValues,
+  defaultForm as form,
+  formDefSchema,
+  formOfPeriod,
+  initialValues,
+  inputCells,
+  inspectValues,
+  legacyForm2,
+  roleValue,
+  validateForm,
+  valueOf,
+  vehicles,
+  type FormDef,
+} from "../src/lib/form-def";
+const FORM_VERSION = 3;
+describe("Biểu 3 theo Google Sheet", () => {
+  it("biểu mặc định và biểu 2 hợp lệ", () => {
+    expect(formDefSchema.safeParse(form).success).toBe(true);
+    expect(validateForm(form)).toEqual([]);
+    expect(validateForm(legacyForm2)).toEqual([]);
+  });
+  it("ô nhập: 17 chỉ tiêu × 4 loại xe + 4 chỉ tiêu chung, khóa không trùng", () => {
+    const cells = inputCells(form);
+    expect(cells).toHaveLength(17 * 4 + 4);
+    expect(new Set(cells.map((c) => c.key)).size).toBe(cells.length);
+    expect(cells.filter((c) => c.vehicle === null).map((c) => c.key)).toEqual([
+      "unit_pakn",
+      "unit_pakn_tl",
+      "unit_tuyentruyen",
+      "unit_vnetraffic",
     ]);
-    expect(fields).toHaveLength(44);
-    expect(new Set(fields.map((f) => f.key)).size).toBe(44);
-    expect(applicableFields()).toHaveLength(44);
-    expect(fields.filter((f) => f.money).map((f) => f.metric)).toEqual(
-      Array(4).fill(["lephi", "xp_tien"]).flat(),
-    );
+    expect(vehicles).toHaveLength(4);
   });
-  it("tính Tổng hồ sơ và tỷ lệ như công thức Excel", () => {
+  it("tính tổng hồ sơ, tổng DVC 8 dòng và tỷ lệ", () => {
     const v = {
-      oto_dkm: 10,
-      oto_sangten: 5,
-      oto_capdoi: 3,
-      oto_thuhoi: 2,
-      oto_dvc: 15,
-      oto_vneid: 6,
+      oto_dkm: 10, oto_sangten: 5, oto_capdoi: 3, oto_thuhoi: 2,
+      oto_tt_ld: 4, oto_tt_nk: 1, oto_dvc_127: 2, oto_dvc_128: 1,
+      oto_dvc_129: 1, oto_dvc_131: 0, oto_dvc_133: 0, oto_dvc_135: 1,
+      oto_vneid: 5, oto_lephi_tt: 100, oto_lephi_tp: 50,
+      moto_dkm: 10, moto_sangten: 10,
     };
-    expect(derived(v, "oto")).toEqual({
-      total: 20,
-      dvcRate: 0.75,
-      vneidRate: 0.4,
-    });
-    expect(derived({}, "moto")).toEqual({
-      total: null,
-      dvcRate: null,
-      vneidRate: null,
-    });
-    // Không chia cho 0 như lỗi #DIV/0! trong file mẫu.
-    expect(derived({ moto_dvc: 0, moto_vneid: 0 }, "moto").vneidRate).toBeNull();
+    expect(valueOf(form, v, "total", "oto")).toBe(20);
+    expect(valueOf(form, v, "tt_dkm", "oto")).toBe(5);
+    expect(roleValue(form, v, "dvcTotal", "oto")).toBe(10);
+    expect(roleValue(form, v, "dvcRate", "oto")).toBe(0.5);
+    expect(roleValue(form, v, "vneidRate", "oto")).toBe(0.5);
+    expect(roleValue(form, v, "fee", "oto")).toBe(150);
+    // Cột Cộng: tỷ lệ tính trên tổng, không cộng tỷ lệ.
+    expect(roleValue(form, v, "total", "all")).toBe(40);
+    expect(roleValue(form, v, "dvcRate", "all")).toBe(0.25);
+    // Không chia cho 0.
+    expect(roleValue(form, {}, "dvcRate", "moto")).toBeNull();
   });
-  it("không coi ô trống là số 0", () => {
-    const values = initialValues();
-    expect(inspectValues(values).complete).toBe(true);
-    delete values["moto_dkm"];
-    expect(inspectValues(values).complete).toBe(false);
-    expect(canonicalValues(values)["moto_dkm"]).toBeNull();
+  it("chặn nộp khi tổng ĐKM toàn trình lớn hơn Đăng ký xe mới, cho phép bằng", () => {
+    const base = initialValues(form);
+    const over = inspectValues(form, { ...base, moto_dkm: 3, moto_tt_ld: 2, moto_tt_nk: 2 });
+    expect(over.ruleErrors.moto_tt_dkm).toContain("không được lớn hơn");
+    expect(over.complete).toBe(false);
+    const equal = inspectValues(form, { ...base, moto_dkm: 4, moto_tt_ld: 2, moto_tt_nk: 2 });
+    expect(equal.ruleErrors).toEqual({});
+    expect(equal.complete).toBe(true);
   });
   it("cảnh báo nhưng không chặn khi tỷ lệ vượt 100%", () => {
-    const values = { ...initialValues(), oto_dkm: 2, oto_dvc: 5, oto_vneid: 9 };
-    const result = inspectValues(values);
+    const values = { ...initialValues(form), oto_dkm: 2, oto_dvc_128: 5, oto_vneid: 9 };
+    const result = inspectValues(form, values);
     expect(result.complete).toBe(true);
-    expect(result.warnings.oto_dvc).toBeTruthy();
+    expect(result.warnings.oto_dvc_total).toBeTruthy();
     expect(result.warnings.oto_vneid).toBeTruthy();
-    const fine = inspectValues({ ...initialValues(), xmd_xp_th: 2 });
-    expect(fine.warnings.xmd_xp_tien).toBeTruthy();
+    expect(inspectValues(form, { ...initialValues(form), unit_pakn: 1, unit_pakn_tl: 3 }).warnings.unit_pakn_tl).toBeTruthy();
   });
-  it("không nhận ô ngoài biểu, số âm/lẻ và giới hạn riêng cho tiền", () => {
-    expect(inspectValues({ "01": 3 }).errors["01"]).toBeTruthy();
-    expect(inspectValues({ oto_dkm: -1 }).errors.oto_dkm).toBeTruthy();
-    expect(inspectValues({ oto_dkm: 1.5 }).errors.oto_dkm).toBeTruthy();
-    expect(inspectValues({ oto_dkm: 20_000_000 }).errors.oto_dkm).toBeTruthy();
-    expect(
-      inspectValues({ oto_lephi: 5_000_000_000 }).errors.oto_lephi,
-    ).toBeUndefined();
+  it("không coi ô trống là số 0, không nhận ô ngoài biểu, giới hạn riêng cho tiền", () => {
+    const values = initialValues(form);
+    expect(inspectValues(form, values).complete).toBe(true);
+    delete values["moto_dkm"];
+    expect(inspectValues(form, values).complete).toBe(false);
+    expect(canonicalValues(form, values)["moto_dkm"]).toBeNull();
+    expect(inspectValues(form, { oto_total: 3 }).errors.oto_total).toBeTruthy();
+    expect(inspectValues(form, { oto_dkm: -1 }).errors.oto_dkm).toBeTruthy();
+    expect(inspectValues(form, { oto_dkm: 20_000_000 }).errors.oto_dkm).toBeTruthy();
+    expect(inspectValues(form, { oto_lephi_tt: 5_000_000_000 }).errors.oto_lephi_tt).toBeUndefined();
   });
-  it("giữ số đã lưu, ô mới mặc định 0", () => {
-    const v = initialValues({ khac_sohoa: 7 });
-    expect(Object.keys(v)).toHaveLength(44);
-    expect(v.khac_sohoa).toBe(7);
-    expect(v.oto_dkm).toBe(0);
+  it("kỳ cũ bản 2 vẫn đọc được bằng biểu dựng sẵn", () => {
+    expect(formOfPeriod({ formVersion: 2, formSnapshot: [] })).toBe(legacyForm2);
+    expect(formOfPeriod({ formVersion: 1, formSnapshot: [] })).toBeNull();
+    expect(formOfPeriod({ formVersion: 3, formSnapshot: form })?.rows).toHaveLength(form.rows.length);
+  });
+});
+describe("Kiểm tra biểu do admin chỉnh", () => {
+  const clone = (): FormDef => JSON.parse(JSON.stringify(form));
+  it("báo tham chiếu không tồn tại, vòng lặp và cộng khác phạm vi", () => {
+    const missing = clone();
+    missing.rows.find((r) => r.id === "total")!.calc = { type: "sum", of: ["dkm", "khong_co"] };
+    expect(validateForm(missing).join(" ")).toContain("không tồn tại");
+    const loop = clone();
+    loop.rows.find((r) => r.id === "tt_dkm")!.calc = { type: "sum", of: ["tt_ld", "dvc_total"] };
+    loop.rows.find((r) => r.id === "dvc_total")!.calc = { type: "sum", of: ["tt_dkm", "dvc_127"] };
+    expect(validateForm(loop).join(" ")).toContain("vòng lặp");
+    const scope = clone();
+    scope.rows.find((r) => r.id === "total")!.calc = { type: "sum", of: ["dkm", "pakn"] };
+    expect(validateForm(scope).join(" ")).toContain("khác phạm vi");
+    const dup = clone();
+    dup.rows.push({ ...dup.rows[0] });
+    expect(validateForm(dup).join(" ")).toContain("Trùng mã");
   });
 });
 describe("Thời hạn và định danh", () => {

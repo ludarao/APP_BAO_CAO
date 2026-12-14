@@ -4,7 +4,7 @@ import { performance } from "node:perf_hooks";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { db } from "../src/lib/db";
 import { hash } from "../src/lib/auth";
-import { fields, applicableFields, FORM_VERSION } from "../src/lib/forms";
+import { defaultForm, inputCells, DEFAULT_FORM_VERSION as FORM_VERSION } from "../src/lib/form-def";
 import { withRetry } from "../src/lib/retry";
 const base = process.env.TEST_APP_URL || "http://127.0.0.1:3000";
 const total = Number(process.env.LOAD_USERS || 100);
@@ -61,7 +61,7 @@ async function main() {
       dueAt: new Date(now + 1800000),
       closesAt: new Date(now + 3600000),
       formVersion: FORM_VERSION,
-      formSnapshot: fields,
+      formSnapshot: defaultForm,
       assignments: {
         createMany: { data: unitIds.map((unitId) => ({ unitId })) },
       },
@@ -69,7 +69,7 @@ async function main() {
   });
   periodId = period.id;
   const values = Object.fromEntries(
-    applicableFields().map((f) => [
+    inputCells(defaultForm).map((f) => [
       f.key,
       0,
     ]),

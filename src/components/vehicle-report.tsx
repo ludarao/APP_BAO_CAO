@@ -1,18 +1,32 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Bike, Car, Truck, Zap } from "lucide-react";
+import { formatMoneyShort, formatNumber, formatRate } from "@/lib/forms";
 import {
-  derived,
-  fieldKey,
-  fields,
-  formatNumber,
-  formatRate,
+  cellKey,
+  isMoneyRow,
+  isRatio,
+  rowColumns,
+  valueOf,
   vehicles,
-  type Field,
-  type MetricId,
+  type Column,
+  type FormDef,
+  type FormRow,
   type Values,
   type VehicleId,
-} from "@/lib/forms";
+} from "@/lib/form-def";
+
+/** Hiển thị giá trị một dòng: tỷ lệ theo %, tiền đầy đủ hoặc viết gọn. */
+export function formatRowValue(
+  form: FormDef,
+  row: FormRow,
+  value: number | null,
+  short = false,
+) {
+  if (isRatio(row)) return formatRate(value);
+  if (short && isMoneyRow(form, row)) return formatMoneyShort(value);
+  return formatNumber(value);
+}
 
 export function VehicleIcon({ id, size = 18 }: { id: VehicleId; size?: number }) {
   const Icon = { oto: Car, moto: Bike, xmd: Zap, khac: Truck }[id];
@@ -37,6 +51,12 @@ export function moneyWords(value: number | null) {
  * Ô nhập số: khi đang gõ chỉ hiện chữ số, khi rời ô hiện dấu chấm phân cách
  * hàng nghìn. Ô để trống được lưu là null để phân biệt với 0.
  */
+export type InputCell = {
+  key: string;
+  label: string;
+  money: boolean;
+  vehicle: VehicleId | "unit";
+};
 export function NumberInput({
   field,
   value,
@@ -46,7 +66,7 @@ export function NumberInput({
   order,
   compact,
 }: {
-  field: Field;
+  field: InputCell;
   value: number | null;
   onChange: (value: number | null) => void;
   invalid?: boolean;
@@ -78,7 +98,7 @@ export function NumberInput({
         type="text"
         inputMode="numeric"
         autoComplete="off"
-        aria-label={`${field.code} (${field.unit})`}
+        aria-label={field.label}
         placeholder="0"
         value={text}
         onFocus={(e) => {
@@ -106,7 +126,7 @@ export function NumberInput({
         }}
       />
       {!compact && (
-        <span className="vr-input-unit">{field.money ? "đ" : field.unit}</span>
+        <span className="vr-input-unit">{field.money ? "đ" : ""}</span>
       )}
     </div>
   );
@@ -127,68 +147,29 @@ export function RateBar({ value, label }: { value: number | null; label: string 
   );
 }
 
-type Row =
-  | { kind: "metric"; metric: MetricId; label: string; money?: boolean }
-  | { kind: "total" | "dvcRate" | "vneidRate"; label: string };
-const rows: Row[] = [
-  { kind: "total", label: "Tổng hồ sơ" },
-  { kind: "metric", metric: "dkm", label: "Đăng ký xe mới" },
-  { kind: "metric", metric: "sangten", label: "Sang tên" },
-  { kind: "metric", metric: "capdoi", label: "Cấp đổi, cấp lại" },
-  { kind: "metric", metric: "thuhoi", label: "Thu hồi" },
-  { kind: "metric", metric: "toantrinh", label: "Hồ sơ toàn trình" },
-  { kind: "metric", metric: "sohoa", label: "Hồ sơ số hóa" },
-  { kind: "metric", metric: "lephi", label: "Lệ phí (đồng)", money: true },
-  { kind: "metric", metric: "dvc", label: "DVC · Trường hợp" },
-  { kind: "dvcRate", label: "DVC · Tỷ lệ" },
-  { kind: "metric", metric: "vneid", label: "VNeID · Hồ sơ đánh giá" },
-  { kind: "vneidRate", label: "VNeID · Tỷ lệ" },
-  { kind: "metric", metric: "xp_th", label: "Xử phạt · Trường hợp" },
-  { kind: "metric", metric: "xp_tien", label: "Xử phạt · Số tiền (đồng)", money: true },
-];
-
-/** Cộng 4 loại xe thành cột "Cộng" theo cùng công thức. */
-export function allVehicleValues(values: Values) {
-  const sum: Values = {};
-  for (const f of fields) {
-    const key = fieldKey("oto", f.metric);
-    const v = values[f.key];
-    if (v != null) sum[key] = (sum[key] ?? 0) + v;
-    else if (!(key in sum)) sum[key] = null;
-  }
-  return sum;
-}
-
 /**
- * Bảng ma trận: dòng là chỉ tiêu, cột là loại xe (giống file Excel nhưng xoay
- * dọc để đọc trên màn hình hẹp). Ô tính tự động được tô nền.
+ * Bảng ma trận: dòng là chỉ tiêu, cột là loại xe và cột Cộng (giống file Excel).
+ * Dòng chung đơn vị chỉ có số ở cột Cộng. Dòng tự tính được tô nền.
  */
 export function ValuesMatrix({
+  form,
   values,
   active,
   onSelect,
   compact = false,
   highlight,
 }: {
+  form: FormDef;
   values: Values;
   active?: VehicleId;
   onSelect?: (id: VehicleId) => void;
   compact?: boolean;
   highlight?: Record<string, string>;
 }) {
-  const all = allVehicleValues(values);
-  const cell = (source: Values, vehicle: VehicleId, row: Row) => {
-    if (row.kind === "metric") {
-      const v = source[fieldKey(vehicle, row.metric)];
-      // Bảng thu gọn hiển thị tiền theo triệu đồng để vừa khung.
-      if (compact && row.money && v != null)
-        return (v / 1e6).toLocaleString("vi-VN", { maximumFractionDigits: 1 });
-      return formatNumber(v);
-    }
-    const d = derived(source, vehicle);
-    if (row.kind === "total") return formatNumber(d.total);
-    return formatRate(row.kind === "dvcRate" ? d.dvcRate : d.vneidRate);
-  };
+  const cell = (row: FormRow, col: Column) =>
+    rowColumns(row).includes(col)
+      ? formatRowValue(form, row, valueOf(form, values, row.id, col), compact)
+      : "";
   return (
     <div className={`vr-matrix ${compact ? "compact" : ""}`}>
       <table>
@@ -212,29 +193,36 @@ export function ValuesMatrix({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
-            <tr key={row.label} className={row.kind !== "metric" ? "derived" : ""}>
-              <td>
-                {compact && row.kind === "metric" && row.money
-                  ? row.label.replace("(đồng)", "(triệu đ)")
-                  : row.label}
-              </td>
-              {vehicles.map((v) => (
-                <td
-                  key={v.id}
-                  className={[
-                    active === v.id ? "active" : "",
-                    row.kind === "metric" && highlight?.[fieldKey(v.id, row.metric)]
-                      ? "warn"
-                      : "",
-                  ].join(" ")}
-                >
-                  {cell(values, v.id, row)}
-                </td>
-              ))}
-              <td className="sum">{cell(all, "oto", row)}</td>
-            </tr>
-          ))}
+          {form.sections.map((sec) => {
+            const rows = form.rows.filter((r) => r.section === sec.id);
+            if (!rows.length) return null;
+            return [
+              <tr key={`s-${sec.id}`} className="section">
+                <td colSpan={vehicles.length + 2}>{sec.name}</td>
+              </tr>,
+              ...rows.map((row) => (
+                <tr key={row.id} className={row.calc ? "derived" : ""}>
+                  <td>{compact ? row.short || row.label : row.label}</td>
+                  {vehicles.map((v) => (
+                    <td
+                      key={v.id}
+                      className={[
+                        active === v.id ? "active" : "",
+                        highlight?.[cellKey(row, v.id)] ? "warn" : "",
+                      ].join(" ")}
+                    >
+                      {row.scope === "unit" ? "" : cell(row, v.id)}
+                    </td>
+                  ))}
+                  <td
+                    className={`sum ${row.scope === "unit" && highlight?.[cellKey(row, null)] ? "warn" : ""}`}
+                  >
+                    {cell(row, "all")}
+                  </td>
+                </tr>
+              )),
+            ];
+          })}
         </tbody>
       </table>
     </div>

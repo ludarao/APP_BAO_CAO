@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { body, endpoint, ApiError } from "@/lib/http";
 import { periodSchema } from "@/lib/admin";
-import { FORM_VERSION, fields } from "@/lib/forms";
+import { activeForm } from "@/lib/form-store";
 export const POST = endpoint(async (req) => {
   const actor = await requireUser(true);
   const input = periodSchema.parse(await body(req));
@@ -16,11 +16,12 @@ export const POST = endpoint(async (req) => {
   const { unitIds: _, ...rest } = input;
   const period = await db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(701030)`;
+    const form = await activeForm(tx);
     const created = await tx.period.create({
       data: {
         ...rest,
-        formVersion: FORM_VERSION,
-        formSnapshot: fields,
+        formVersion: form.version,
+        formSnapshot: form.def,
         assignments: {
           createMany: { data: unitIds.map((unitId) => ({ unitId })) },
         },

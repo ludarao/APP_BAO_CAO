@@ -2,15 +2,18 @@ import ExcelJS from "exceljs";
 import { db } from "@/lib/db";
 import { requireUser, rateLimit } from "@/lib/auth";
 import { endpoint, ApiError } from "@/lib/http";
+import { formatDate, timing } from "@/lib/forms";
 import {
-  derived,
-  fieldKey,
-  formatDate,
-  timing,
+  cellKey,
+  formOfPeriod,
+  isMoneyRow,
+  isRatio,
+  valueOf,
   vehicles,
-  type MetricId,
+  type FormDef,
+  type FormRow,
   type Values,
-} from "@/lib/forms";
+} from "@/lib/form-def";
 import { aggregateScope, metricSummary } from "@/lib/aggregation";
 export const maxDuration = 60;
 export const GET = endpoint(async (req) => {
@@ -33,6 +36,8 @@ export const GET = endpoint(async (req) => {
     { isolationLevel: "RepeatableRead" },
   );
   if (!period) throw new ApiError(404, "Không tìm thấy kỳ.");
+  const form = formOfPeriod(period);
+  if (!form) throw new ApiError(400, "Kỳ này dùng biểu cũ (bản 1), không xuất được.");
   const unitId = url.searchParams.get("unitId");
   if (unitId) {
     period.assignments = period.assignments.filter((a) => a.unitId === unitId);
@@ -160,19 +165,22 @@ export const GET = endpoint(async (req) => {
     }
   }
   writeDetail(
+    form,
     detail,
     detailRows.sort((x, y) => x.code.localeCompare(y.code, "vi")),
   );
   const summary = wb.addWorksheet("Tổng hợp");
   summary.addRow([
-    "Loại xe",
+    "Nhóm",
     "Chỉ tiêu",
     "Đơn vị tính",
-    "Tổng số đã nhận",
+    ...vehicles.map((v) => v.name),
+    "Cộng",
     "Nguồn có số liệu",
     "Nguồn thiếu ô",
   ]);
   const totals = metricSummary(
+    form,
     period.assignments,
     unitGraph,
     includeDrafts,
@@ -180,34 +188,31 @@ export const GET = endpoint(async (req) => {
   const totalValues: Values = Object.fromEntries(
     totals.map((f) => [f.key, f.value]),
   );
-  for (const v of vehicles) {
-    const d = derived(totalValues, v.id);
-    summary.addRow([v.name, "Tổng hồ sơ (tự tính)", "Hồ sơ", d.total, "", ""]);
-    for (const f of totals.filter((f) => f.vehicle === v.id)) {
-      summary.addRow([
-        v.name,
-        f.label,
-        f.unit,
-        f.value,
-        f.contributors,
-        f.missing,
-      ]);
-      if (f.metric === "dvc")
-        summary.addRow([v.name, "Tỷ lệ DVC (tự tính)", "%", d.dvcRate, "", ""]);
-      if (f.metric === "vneid")
-        summary.addRow([
-          v.name,
-          "Tỷ lệ đánh giá VNeID (tự tính)",
-          "%",
-          d.vneidRate,
-          "",
-          "",
-        ]);
-    }
+  for (const row of form.rows) {
+    const section = form.sections.find((x) => x.id === row.section)?.name || "";
+    const unit = isRatio(row) ? "%" : isMoneyRow(form, row) ? "Đồng" : "Số lượng";
+    const keys = row.calc
+      ? []
+      : row.scope === "unit"
+        ? [cellKey(row, null)]
+        : vehicles.map((v) => cellKey(row, v.id));
+    const input = totals.filter((t) => keys.includes(t.key));
+    summary.addRow([
+      section,
+      row.calc ? `${row.label} (tự tính)` : row.label,
+      unit,
+      ...vehicles.map((v) =>
+        row.scope === "unit" ? null : valueOf(form, totalValues, row.id, v.id),
+      ),
+      valueOf(form, totalValues, row.id, "all"),
+      input.length ? Math.min(...input.map((t) => t.contributors)) : "",
+      input.length ? Math.max(...input.map((t) => t.missing)) : "",
+    ]);
   }
   summary.eachRow((row, i) => {
-    if (i > 1 && row.getCell(3).value === "%") row.getCell(4).numFmt = "0.00%";
-    else if (i > 1) row.getCell(4).numFmt = "#,##0";
+    if (i === 1) return;
+    for (let c = 4; c <= 4 + vehicles.length; c++)
+      row.getCell(c).numFmt = row.getCell(3).value === "%" ? "0.00%" : "#,##0";
   });
   for (const sheet of wb.worksheets) {
     if (sheet === detail) continue;
@@ -240,101 +245,92 @@ export const GET = endpoint(async (req) => {
   });
 });
 
-const COLUMNS: { metric: MetricId | "total" | "dvcRate" | "vneidRate"; title: string; group?: string; sub?: string }[] = [
-  { metric: "total", title: "TỔNG HỒ SƠ" },
-  { metric: "dkm", title: "ĐĂNG KÝ XE MỚI (SỐ HỒ SƠ ĐKM 1 PHẦN + HỒ SƠ TOÀN TRÌNH)" },
-  { metric: "sangten", title: "SANG TÊN" },
-  { metric: "capdoi", title: "CẤP ĐỔI, CẤP LẠI" },
-  { metric: "thuhoi", title: "THU HỒI" },
-  { metric: "toantrinh", title: "HỒ SƠ TOÀN TRÌNH (KHÔNG CÓ ĐKM 1 PHẦN)" },
-  { metric: "sohoa", title: "HỒ SƠ SỐ HÓA" },
-  { metric: "lephi", title: "LỆ PHÍ" },
-  { metric: "dvc", title: "", group: "DỊCH VỤ CÔNG", sub: "TRƯỜNG HỢP" },
-  { metric: "dvcRate", title: "", group: "DỊCH VỤ CÔNG", sub: "TỶ LỆ" },
-  { metric: "vneid", title: "", group: "DỊCH VỤ CÔNG", sub: "SỐ HỒ SƠ ĐÁNH GIÁ VNEID" },
-  { metric: "vneidRate", title: "", group: "DỊCH VỤ CÔNG", sub: "TỶ LỆ" },
-  { metric: "xp_th", title: "", group: "XỬ PHẠT", sub: "TRƯỜNG HỢP" },
-  { metric: "xp_tien", title: "", group: "XỬ PHẠT", sub: "SỐ TIỀN" },
-];
-const VEHICLE_COLORS = ["FFDDEBF7", "FFE2EFDA", "FFFFF2CC", "FFFCE4D6"];
-/** Bố cục giống file "BÁO CÁO THÁNG CHI TIẾT": 3 dòng tiêu đề, tỷ lệ bằng công thức. */
+const VEHICLE_COLORS = ["FFDDEBF7", "FFE2EFDA", "FFFFF2CC", "FFFCE4D6", "FFEDE7F6"];
+/**
+ * Bố cục giống file mẫu: 3 dòng tiêu đề (loại xe → nhóm → chỉ tiêu), dòng tự
+ * tính bằng công thức, cuối cùng là các chỉ tiêu chung của đơn vị.
+ */
 function writeDetail(
+  form: FormDef,
   sheet: ExcelJS.Worksheet,
   rows: { code: string; name: string; status: string; v: Values }[],
 ) {
   const first = 5; // cột E: sau STT, Mã, Tên, Trạng thái
-  const width = COLUMNS.length;
-  const col = (vi: number, ci: number) => first + vi * width + ci;
-  const letter = (n: number) => sheet.getColumn(n).letter;
+  const vehicleRows = form.rows.filter((r) => r.scope === "vehicle");
+  const unitRows = form.rows.filter((r) => r.scope === "unit");
+  const groups: { title: string; vehicle: string | null; rows: FormRow[] }[] = [
+    ...vehicles.map((v) => ({ title: v.name.toUpperCase(), vehicle: v.id as string, rows: vehicleRows })),
+    ...(unitRows.length ? [{ title: "CHUNG ĐƠN VỊ", vehicle: null, rows: unitRows }] : []),
+  ].filter((g) => g.rows.length);
+  const colOf = new Map<string, number>();
+  let n = first;
+  for (const g of groups)
+    for (const r of g.rows) colOf.set(`${g.vehicle ?? "unit"}:${r.id}`, n++);
+  const lastCol = n - 1;
+  const letter = (c: number) => sheet.getColumn(c).letter;
   for (const [i, title] of ["STT", "MÃ ĐƠN VỊ", "TÊN ĐƠN VỊ", "TRẠNG THÁI"].entries()) {
     sheet.getCell(1, i + 1).value = title;
     sheet.mergeCells(1, i + 1, 3, i + 1);
   }
-  vehicles.forEach((v, vi) => {
-    sheet.getCell(1, col(vi, 0)).value = `${v.name.toUpperCase()} (Hồ sơ)`;
-    sheet.mergeCells(1, col(vi, 0), 1, col(vi, width - 1));
-    COLUMNS.forEach((c, ci) => {
-      const n = col(vi, ci);
-      if (c.group) {
-        if (c.sub) sheet.getCell(3, n).value = c.sub;
-        if (COLUMNS.findIndex((x) => x.group === c.group) === ci) {
-          sheet.getCell(2, n).value = c.group;
-          const last = COLUMNS.map((x) => x.group).lastIndexOf(c.group);
-          sheet.mergeCells(2, n, 2, col(vi, last));
-        }
-      } else {
-        sheet.getCell(2, n).value =
-          c.metric === "lephi" ? v.feeLabel.toUpperCase() : c.title;
-        sheet.mergeCells(2, n, 3, n);
-      }
+  groups.forEach((g, gi) => {
+    const start = colOf.get(`${g.vehicle ?? "unit"}:${g.rows[0].id}`)!;
+    const end = start + g.rows.length - 1;
+    sheet.getCell(1, start).value = g.title;
+    if (end > start) sheet.mergeCells(1, start, 1, end);
+    let s = 0;
+    while (s < g.rows.length) {
+      let e = s;
+      while (e + 1 < g.rows.length && g.rows[e + 1].section === g.rows[s].section) e++;
+      sheet.getCell(2, start + s).value = (
+        form.sections.find((x) => x.id === g.rows[s].section)?.name || ""
+      ).toUpperCase();
+      if (e > s) sheet.mergeCells(2, start + s, 2, start + e);
+      s = e + 1;
+    }
+    g.rows.forEach((r, ri) => {
+      sheet.getCell(3, start + ri).value = r.label.toUpperCase();
     });
+    void gi;
   });
   const start = 4;
-  rows.forEach((r, ri) => {
-    const rowNo = start + ri;
+  const formulaFor = (g: (typeof groups)[number], r: FormRow, at: (c: number) => string) => {
+    const ref = (id: string) => at(colOf.get(`${g.vehicle ?? "unit"}:${id}`)!);
+    if (r.calc?.type === "sum") return r.calc.of.map(ref).join("+");
+    if (r.calc?.type === "ratio") return `IFERROR(${ref(r.calc.num)}/${ref(r.calc.den)},"")`;
+    return null;
+  };
+  rows.forEach((item, i) => {
+    const rowNo = start + i;
     const row = sheet.getRow(rowNo);
-    row.getCell(1).value = ri + 1;
-    row.getCell(2).value = r.code;
-    row.getCell(3).value = r.name;
-    row.getCell(4).value = r.status;
-    vehicles.forEach((v, vi) => {
-      const ref = (m: string) =>
-        `${letter(col(vi, COLUMNS.findIndex((c) => c.metric === m)))}${rowNo}`;
-      COLUMNS.forEach((c, ci) => {
-        const cell = row.getCell(col(vi, ci));
-        if (c.metric === "total")
-          cell.value = {
-            formula: `${ref("dkm")}+${ref("sangten")}+${ref("capdoi")}+${ref("thuhoi")}`,
-          };
-        else if (c.metric === "dvcRate")
-          cell.value = { formula: `IFERROR(${ref("dvc")}/${ref("total")},"")` };
-        else if (c.metric === "vneidRate")
-          cell.value = { formula: `IFERROR(${ref("vneid")}/${ref("dvc")},"")` };
-        else cell.value = r.v[fieldKey(v.id, c.metric)] ?? null;
-        cell.numFmt = c.metric.endsWith("Rate") ? "0.00%" : "#,##0";
-      });
-    });
+    row.getCell(1).value = i + 1;
+    row.getCell(2).value = item.code;
+    row.getCell(3).value = item.name;
+    row.getCell(4).value = item.status;
+    for (const g of groups)
+      for (const r of g.rows) {
+        const c = colOf.get(`${g.vehicle ?? "unit"}:${r.id}`)!;
+        const cell = row.getCell(c);
+        const formula = formulaFor(g, r, (x) => `${letter(x)}${rowNo}`);
+        cell.value = formula
+          ? { formula }
+          : (item.v[g.vehicle ? `${g.vehicle}_${r.id}` : `unit_${r.id}`] ?? null);
+        cell.numFmt = isRatio(r) ? "0.00%" : "#,##0";
+      }
   });
-  const totalRow = sheet.getRow(start + rows.length);
+  const totalNo = start + rows.length;
+  const totalRow = sheet.getRow(totalNo);
   totalRow.getCell(3).value = "TỔNG CỘNG";
-  vehicles.forEach((v, vi) =>
-    COLUMNS.forEach((c, ci) => {
-      const n = col(vi, ci),
-        L = letter(n),
-        cell = totalRow.getCell(n),
-        at = (m: string) =>
-          `${letter(col(vi, COLUMNS.findIndex((x) => x.metric === m)))}${start + rows.length}`;
-      if (c.metric === "dvcRate")
-        cell.value = { formula: `IFERROR(${at("dvc")}/${at("total")},"")` };
-      else if (c.metric === "vneidRate")
-        cell.value = { formula: `IFERROR(${at("vneid")}/${at("dvc")},"")` };
+  for (const g of groups)
+    for (const r of g.rows) {
+      const c = colOf.get(`${g.vehicle ?? "unit"}:${r.id}`)!;
+      const cell = totalRow.getCell(c);
+      if (isRatio(r)) cell.value = { formula: formulaFor(g, r, (x) => `${letter(x)}${totalNo}`)! };
       else
         cell.value = rows.length
-          ? { formula: `SUM(${L}${start}:${L}${start + rows.length - 1})` }
+          ? { formula: `SUM(${letter(c)}${start}:${letter(c)}${totalNo - 1})` }
           : 0;
-      cell.numFmt = c.metric.endsWith("Rate") ? "0.00%" : "#,##0";
-    }),
-  );
+      cell.numFmt = isRatio(r) ? "0.00%" : "#,##0";
+    }
   totalRow.font = { bold: true };
   const border = {
     top: { style: "thin" as const },
@@ -342,28 +338,26 @@ function writeDetail(
     bottom: { style: "thin" as const },
     right: { style: "thin" as const },
   };
-  const lastCol = col(vehicles.length - 1, width - 1);
-  for (let r = 1; r <= start + rows.length; r++)
+  for (let r = 1; r <= totalNo; r++)
     for (let c = 1; c <= lastCol; c++) {
       const cell = sheet.getCell(r, c);
       cell.border = border;
       if (r <= 3) {
         cell.font = { bold: true };
-        cell.alignment = {
-          horizontal: "center",
-          vertical: "middle",
-          wrapText: true,
-        };
-        const vi = Math.floor((c - first) / width);
+        cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+        const gi = groups.findIndex((g) => {
+          const s0 = colOf.get(`${g.vehicle ?? "unit"}:${g.rows[0].id}`)!;
+          return c >= s0 && c < s0 + g.rows.length;
+        });
         cell.fill = {
           type: "pattern",
           pattern: "solid",
-          fgColor: { argb: c < first ? "FFD9D9D9" : VEHICLE_COLORS[vi] },
+          fgColor: { argb: c < first ? "FFD9D9D9" : VEHICLE_COLORS[gi % VEHICLE_COLORS.length] },
         };
       }
     }
-  sheet.getRow(2).height = 66;
-  sheet.getRow(3).height = 36;
+  sheet.getRow(2).height = 36;
+  sheet.getRow(3).height = 80;
   sheet.getColumn(1).width = 6;
   sheet.getColumn(2).width = 14;
   sheet.getColumn(3).width = 28;

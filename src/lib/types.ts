@@ -24,6 +24,7 @@ export interface Period {
   dueAt: string;
   closesAt: string;
   formVersion: number;
+  formSnapshot?: unknown;
   autoKey?: string | null;
   scheduleOverride?: boolean;
   _count?: { assignments: number };

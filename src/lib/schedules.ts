@@ -1,5 +1,6 @@
 import { db } from "./db";
-import { FORM_VERSION, REPORT_KIND, fields, formatDay } from "./forms";
+import { REPORT_KIND, formatDay } from "./forms";
+import { activeForm } from "./form-store";
 import { plannedPeriods, type ScheduleRule } from "./schedule-calendar";
 import { randomUUID } from "node:crypto";
 export async function syncSchedules(
@@ -78,22 +79,23 @@ export async function syncSchedules(
             created++;
           }
         }
+      const form = await activeForm(tx);
       if (creations.length) {
         await tx.period.createMany({
           data: creations.map((plan) => ({
             ...plan,
-            formVersion: FORM_VERSION,
-            formSnapshot: fields,
+            formVersion: form.version,
+            formSnapshot: form.def,
           })),
         });
       }
       // Kỳ cũ chưa có báo cáo nào được chuyển sang biểu hiện hành để đơn vị nhập được.
       const upgraded = await tx.period.updateMany({
         where: {
-          formVersion: { lt: FORM_VERSION },
+          formVersion: { lt: form.version },
           assignments: { none: { report: { isNot: null } } },
         },
-        data: { formVersion: FORM_VERSION, formSnapshot: fields },
+        data: { formVersion: form.version, formSnapshot: form.def },
       });
       const enrolled =
         await tx.$executeRaw`INSERT INTO "Assignment" ("id", "unitId", "periodId")

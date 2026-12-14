@@ -4,7 +4,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hash } from "bcryptjs";
 import ExcelJS from "exceljs";
 import { db } from "../src/lib/db";
-import { applicableFields, FORM_VERSION, timing } from "../src/lib/forms";
+import { defaultForm, inputCells, DEFAULT_FORM_VERSION as FORM_VERSION } from "../src/lib/form-def";
+import { timing } from "../src/lib/forms";
 import { syncSchedules } from "../src/lib/schedules";
 
 const base = process.env.TEST_APP_URL || "http://localhost:3000";
@@ -281,7 +282,7 @@ async function main() {
     "Concurrent sync heals missing enrollment without duplicates",
   );
   const values = Object.fromEntries(
-    applicableFields().map((f) => [
+    inputCells(defaultForm).map((f) => [
       f.key,
       0,
     ]),

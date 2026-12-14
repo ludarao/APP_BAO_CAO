@@ -4,6 +4,7 @@ import Script from "next/script";
 import {
   BarChart3,
   LayoutDashboard,
+  Table2,
   ClipboardList,
   Building2,
   CalendarDays,
@@ -24,6 +25,7 @@ import type { Bootstrap } from "@/lib/types";
 import Admin from "./admin";
 import Reporter from "./reporter";
 import Analytics from "./analytics";
+import FormEditor from "./form-editor";
 import ResetData from "./reset-data";
 
 declare global {
@@ -168,6 +170,7 @@ export default function Portal() {
         ["reports", "Theo dõi báo cáo", ClipboardList],
         ["units", "Đơn vị & tài khoản", Building2],
         ["periods", "Kỳ báo cáo", CalendarDays],
+        ["forms", "Biểu mẫu", Table2],
         ["audit", "Nhật ký hệ thống", History],
       ] as const)
     : ([
@@ -182,6 +185,7 @@ export default function Portal() {
     stats: "Số liệu đơn vị",
     units: "Đơn vị & tài khoản",
     periods: "Quản lý kỳ báo cáo",
+    forms: "Biểu mẫu báo cáo",
     audit: "Nhật ký hệ thống",
     settings: "Tài khoản của bạn",
   };
@@ -334,6 +338,8 @@ export default function Portal() {
               ) : admin ? (
                 tab === "analytics" ? (
                   <Analytics data={data} notify={notify} />
+                ) : tab === "forms" ? (
+                  <FormEditor notify={notify} />
                 ) : (
                   <Admin
                     data={data}

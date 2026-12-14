@@ -14,8 +14,12 @@ import {
   Wallet,
 } from "lucide-react";
 import {
-  derived,
-  fieldKey,
+  defaultForm,
+  formOfPeriod,
+  roleValue,
+  type FormDef,
+} from "@/lib/form-def";
+import {
   formatDate,
   formatDay,
   formatNumber,
@@ -24,7 +28,7 @@ import {
   vehicles,
 } from "@/lib/forms";
 import type { Assignment, Bootstrap } from "@/lib/types";
-import { ValuesMatrix, allVehicleValues } from "./vehicle-report";
+import { ValuesMatrix } from "./vehicle-report";
 import { Gauge, KpiTile, RecordColumns, VehicleCards } from "./admin-charts";
 
 /** Nhãn tháng ngắn theo tháng cuối của khoảng số liệu, ví dụ "T12/26". */
@@ -32,18 +36,20 @@ function monthLabel(a: Assignment) {
   const [, m, y] = formatDay(a.period.endAt).split("/");
   return `T${Number(m)}/${y.slice(-2)}`;
 }
+const formOf = (a: Assignment): FormDef => formOfPeriod(a.period) ?? defaultForm;
+/** Chỉ số chính của một kỳ, đọc theo vai trò trong biểu của kỳ đó. */
 function summary(a: Assignment) {
-  const all = allVehicleValues(a.report!.values);
-  const d = derived(all, "oto");
+  const form = formOf(a);
+  const v = a.report!.values;
+  const r = (role: Parameters<typeof roleValue>[2]) => roleValue(form, v, role, "all");
   return {
-    total: d.total ?? 0,
-    fee: all[fieldKey("oto", "lephi")] ?? 0,
-    dvcRate: d.dvcRate,
-    vneidRate: d.vneidRate,
-    fines: all[fieldKey("oto", "xp_th")] ?? 0,
-    fineMoney: all[fieldKey("oto", "xp_tien")] ?? 0,
-    dvc: all[fieldKey("oto", "dvc")] ?? 0,
-    vneid: all[fieldKey("oto", "vneid")] ?? 0,
+    total: r("total") ?? 0,
+    fee: r("fee") ?? 0,
+    dvcRate: r("dvcRate"),
+    vneidRate: r("vneidRate"),
+    fines: r("penaltyCount") ?? 0,
+    fineMoney: r("penaltyMoney") ?? 0,
+    dvc: r("dvcTotal") ?? 0,
   };
 }
 const money = (value: number) => formatMoneyShort(value);
@@ -193,7 +199,7 @@ export default function UnitDashboard({
               tone="aqua"
               label="Tỷ lệ DVC"
               value={formatRate(now.dvcRate)}
-              sub={`${formatNumber(now.dvc)} trường hợp`}
+              sub={`${formatNumber(now.dvc)} hồ sơ qua DVC`}
             >
               <Delta now={now.dvcRate} before={before?.dvcRate} rate />
             </KpiTile>
@@ -202,7 +208,7 @@ export default function UnitDashboard({
               tone="violet"
               label="Tỷ lệ VNeID"
               value={formatRate(now.vneidRate)}
-              sub={`${formatNumber(now.vneid)} hồ sơ đánh giá`}
+              sub={`Trên ${formatNumber(now.dvc)} hồ sơ qua DVC`}
             >
               <Delta now={now.vneidRate} before={before?.vneidRate} rate />
             </KpiTile>
@@ -231,7 +237,7 @@ export default function UnitDashboard({
               sub={vehicles
                 .map(
                   (v) =>
-                    `${v.short}: ${money(current.report!.values[fieldKey(v.id, "lephi")] ?? 0)}`,
+                    `${v.short}: ${money(roleValue(formOf(current), current.report!.values, "fee", v.id) ?? 0)}`,
                 )
                 .join(" · ")}
             >
@@ -244,7 +250,7 @@ export default function UnitDashboard({
               : "Chưa có kỳ trước để so sánh."}{" "}
             Mũi tên xanh là tăng, đỏ là giảm.
           </p>
-          <VehicleCards values={current.report!.values} />
+          <VehicleCards form={formOf(current)} values={current.report!.values} />
           <div className="chart-row two">
             <section className="card chart-card">
               <header>
@@ -260,7 +266,7 @@ export default function UnitDashboard({
                 <Gauge
                   value={now.vneidRate}
                   label="Tỷ lệ VNeID"
-                  sub={`${formatNumber(now.vneid)} / ${formatNumber(now.dvc)} trường hợp DVC`}
+                  sub={`Trên ${formatNumber(now.dvc)} hồ sơ qua DVC`}
                 />
               </div>
             </section>
@@ -269,7 +275,7 @@ export default function UnitDashboard({
                 <h2>Cơ cấu hồ sơ theo loại xe</h2>
                 <p>Tổng hồ sơ chia theo nghiệp vụ</p>
               </header>
-              <RecordColumns totals={current.report!.values} />
+              <RecordColumns form={formOf(current)} totals={current.report!.values} />
             </section>
           </div>
           <div className="unit-dash-grid">
@@ -336,7 +342,7 @@ export default function UnitDashboard({
               <h2>Số liệu đã nhập · {current.period.title}</h2>
               <p>Theo loại xe; dòng tô nền được tính tự động</p>
             </header>
-            <ValuesMatrix values={current.report!.values} />
+            <ValuesMatrix form={formOf(current)} values={current.report!.values} />
           </section>
         </>
       )}

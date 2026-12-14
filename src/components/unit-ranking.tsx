@@ -1,62 +1,57 @@
 "use client";
 import { useState } from "react";
+import { formatMoneyShort, formatNumber, formatRate } from "@/lib/forms";
 import {
-  derived,
-  fieldKey,
-  formatMoneyShort,
-  formatNumber,
-  formatRate,
+  isMoneyRow,
+  isRatio,
+  rowById,
+  valueOf,
   vehicles,
-  type MetricId,
+  type FormDef,
   type Values,
   type VehicleId,
-} from "@/lib/forms";
-import { VehicleIcon, allVehicleValues } from "./vehicle-report";
+} from "@/lib/form-def";
+import { VehicleIcon } from "./vehicle-report";
 
-/** Các cột so sánh giữa đơn vị (bảng chi tiết và biểu đồ xếp hạng dùng chung). */
-export type ColumnId = MetricId | "total" | "dvcRate" | "vneidRate";
-export const unitColumns: { id: ColumnId; label: string; long: string }[] = [
-  { id: "total", label: "Tổng HS", long: "Tổng hồ sơ" },
-  { id: "dkm", label: "ĐKM", long: "Đăng ký xe mới" },
-  { id: "sangten", label: "Sang tên", long: "Sang tên" },
-  { id: "capdoi", label: "Cấp đổi/lại", long: "Cấp đổi, cấp lại" },
-  { id: "thuhoi", label: "Thu hồi", long: "Thu hồi" },
-  { id: "toantrinh", label: "Toàn trình", long: "Hồ sơ toàn trình" },
-  { id: "sohoa", label: "Số hóa", long: "Hồ sơ số hóa" },
-  { id: "lephi", label: "Lệ phí", long: "Lệ phí" },
-  { id: "dvc", label: "DVC", long: "Trường hợp DVC" },
-  { id: "dvcRate", label: "Tỷ lệ DVC", long: "Tỷ lệ DVC" },
-  { id: "vneid", label: "VNeID", long: "Hồ sơ đánh giá VNeID" },
-  { id: "vneidRate", label: "Tỷ lệ VNeID", long: "Tỷ lệ VNeID" },
-  { id: "xp_th", label: "XP · TH", long: "Xử phạt · trường hợp" },
-  { id: "xp_tien", label: "XP · Tiền", long: "Xử phạt · số tiền" },
-];
-export const isRate = (id: ColumnId) => id === "dvcRate" || id === "vneidRate";
-const isMoney = (id: ColumnId) => id === "lephi" || id === "xp_tien";
+/** Cột so sánh giữa đơn vị = mã một chỉ tiêu của biểu (cả dòng tự tính). */
+export type ColumnId = string;
+export function unitColumns(form: FormDef) {
+  return form.rows.map((r) => ({
+    id: r.id,
+    label: r.short || r.label,
+    long: r.label,
+    derived: !!r.calc,
+  }));
+}
+export const isRate = (form: FormDef, id: ColumnId) => {
+  const r = rowById(form, id);
+  return r ? isRatio(r) : false;
+};
+const isMoney = (form: FormDef, id: ColumnId) => {
+  const r = rowById(form, id);
+  return r ? isMoneyRow(form, r) : false;
+};
 
-/** Giá trị số của một chỉ tiêu theo loại xe (hoặc cộng 4 loại xe). */
+/** Giá trị một chỉ tiêu theo loại xe (hoặc cộng 4 loại xe); dòng chung đơn vị luôn lấy số chung. */
 export function columnValue(
+  form: FormDef,
   values: Values,
   vehicle: VehicleId | "all",
   id: ColumnId,
 ): number | null {
-  const source = vehicle === "all" ? allVehicleValues(values) : values;
-  const vid = vehicle === "all" ? "oto" : vehicle;
-  const d = derived(source, vid);
-  if (id === "total") return d.total;
-  if (id === "dvcRate") return d.dvcRate;
-  if (id === "vneidRate") return d.vneidRate;
-  return source[fieldKey(vid, id)] ?? null;
+  const r = rowById(form, id);
+  if (!r) return null;
+  return valueOf(form, values, id, r.scope === "unit" ? "all" : vehicle);
 }
 /** Hiển thị gọn: tiền viết tắt (tr, tỷ), tỷ lệ theo %. */
-export function formatColumn(id: ColumnId, value: number | null) {
-  if (isRate(id)) return formatRate(value);
-  if (isMoney(id)) return formatMoneyShort(value);
+export function formatColumn(form: FormDef, id: ColumnId, value: number | null) {
+  if (isRate(form, id)) return formatRate(value);
+  if (isMoney(form, id)) return formatMoneyShort(value);
   return formatNumber(value);
 }
-export function fullColumn(id: ColumnId, value: number | null) {
-  if (isMoney(id) && value != null) return `${formatNumber(value)} đồng`;
-  return formatColumn(id, value);
+export function fullColumn(form: FormDef, id: ColumnId, value: number | null) {
+  if (isMoney(form, id) && value != null) return `${formatNumber(value)} đồng`;
+  return formatColumn(form, id, value);
 }
 
 export interface RankRow {
@@ -72,6 +67,7 @@ const SHOWN = 12;
  * nhất (độ lớn), đường đứt nét là mức chung để thấy đơn vị cao/thấp hơn.
  */
 export function RankingChart({
+  form,
   rows,
   totals,
   vehicle,
@@ -79,6 +75,7 @@ export function RankingChart({
   desc,
   onPick,
 }: {
+  form: FormDef;
   rows: RankRow[];
   totals: Values;
   vehicle: VehicleId | "all";
@@ -88,14 +85,14 @@ export function RankingChart({
 }) {
   const [all, setAll] = useState(false);
   const items = rows
-    .map((r) => ({ ...r, value: columnValue(r.values, vehicle, column) }))
+    .map((r) => ({ ...r, value: columnValue(form, r.values, vehicle, column) }))
     .filter((r) => r.value != null) as (RankRow & { value: number })[];
   items.sort((a, b) => (desc ? b.value - a.value : a.value - b.value));
-  const rate = isRate(column);
+  const rate = isRate(form, column);
   // Mức chung: tỷ lệ tính trên tổng (không phải trung bình cộng tỷ lệ);
   // chỉ tiêu số lượng dùng trung bình mỗi đơn vị.
   const reference = rate
-    ? columnValue(totals, vehicle, column)
+    ? columnValue(form, totals, vehicle, column)
     : items.length
       ? items.reduce((s, r) => s + r.value, 0) / items.length
       : null;
@@ -103,7 +100,7 @@ export function RankingChart({
   const max = Math.max(reference ?? 0, ...items.map((r) => r.value));
   const shown = all ? items : items.slice(0, SHOWN);
   const pct = (v: number) => (max > 0 ? (v / max) * 100 : 0);
-  const label = unitColumns.find((c) => c.id === column)!.long;
+  const label = rowById(form, column)?.label ?? "";
   if (!items.length)
     return <div className="empty small">Chưa có đơn vị có số liệu {label}.</div>;
   return (
@@ -117,7 +114,7 @@ export function RankingChart({
               role="listitem"
               className="rank-row"
               onClick={() => onPick(r.unitId)}
-              title={`${r.name}: ${fullColumn(column, r.value)} · bấm để xem chi tiết`}
+              title={`${r.name}: ${fullColumn(form, column, r.value)} · bấm để xem chi tiết`}
             >
               <span className="rank-no">{i + 1}</span>
               <span className="rank-name">{r.name}</span>
@@ -133,7 +130,7 @@ export function RankingChart({
                   />
                 )}
               </span>
-              <span className="rank-value">{formatColumn(column, r.value)}</span>
+              <span className="rank-value">{formatColumn(form, column, r.value)}</span>
             </button>
           );
         })}
@@ -144,7 +141,7 @@ export function RankingChart({
             <i className="rank-ref-key" />
             {rate ? "Tỷ lệ chung" : "Trung bình mỗi đơn vị"}:{" "}
             <strong>
-              {formatColumn(column, rate ? reference : Math.round(reference))}
+              {formatColumn(form, column, rate ? reference : Math.round(reference))}
             </strong>
           </span>
         )}
@@ -160,11 +157,13 @@ export function RankingChart({
 
 /** Chỉ tiêu đang chọn chia theo 4 loại xe; bấm để lọc theo loại xe. */
 export function VehicleBars({
+  form,
   totals,
   column,
   vehicle,
   onPick,
 }: {
+  form: FormDef;
   totals: Values;
   column: ColumnId;
   vehicle: VehicleId | "all";
@@ -172,7 +171,7 @@ export function VehicleBars({
 }) {
   const items = vehicles.map((v) => ({
     ...v,
-    value: columnValue(totals, v.id, column),
+    value: columnValue(form, totals, v.id, column),
   }));
   const max = Math.max(0, ...items.map((i) => i.value ?? 0));
   return (
@@ -182,13 +181,13 @@ export function VehicleBars({
           key={v.id}
           className={`veh-bar ${vehicle === v.id ? "active" : ""}`}
           onClick={() => onPick(vehicle === v.id ? "all" : v.id)}
-          title={`${v.name}: ${fullColumn(column, v.value)}`}
+          title={`${v.name}: ${fullColumn(form, column, v.value)}`}
           aria-pressed={vehicle === v.id}
         >
           <span className="veh-name">
             <VehicleIcon id={v.id} size={14} /> {v.name}
           </span>
-          <span className="veh-value">{formatColumn(column, v.value)}</span>
+          <span className="veh-value">{formatColumn(form, column, v.value)}</span>
           <span className="veh-track">
             <span
               className="veh-fill"

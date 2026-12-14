@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync, existsSync } from "node:fs";
 import { randomBytes, randomUUID } from "node:crypto";
 import { hash } from "bcryptjs";
 import { db } from "../src/lib/db";
-import { fields, FORM_VERSION, applicableFields } from "../src/lib/forms";
+import { defaultForm, inputCells, DEFAULT_FORM_VERSION as FORM_VERSION } from "../src/lib/form-def";
 async function main() {
   const username = process.env.ADMIN_USERNAME || "admin",
     password = process.env.ADMIN_PASSWORD;
@@ -67,7 +67,7 @@ async function main() {
           dueAt: new Date(now.getTime() + 86400000),
           closesAt: new Date(now.getTime() + 3 * 86400000),
           formVersion: FORM_VERSION,
-          formSnapshot: fields,
+          formSnapshot: defaultForm,
         },
       });
       for (let i = 0; i < units.length; i++) {
@@ -77,17 +77,24 @@ async function main() {
           data: { periodId: period.id, unitId: units[i].id, dueAt },
         });
         if (i > 3) continue;
-        const fs = applicableFields();
+        const fs = inputCells(defaultForm);
         const values = Object.fromEntries(
           fs.map((f, j) => [
             f.key,
             i === 3 && j > 8
               ? null
-              : f.money
+              : f.row.unit === "money"
                 ? (i + 1) * 1_250_000 * (j % 3)
                 : ((i + 2) * (j + 3)) % 40,
           ]),
         );
+        // Giữ ràng buộc: ĐKM toàn trình (125 + 126) không lớn hơn Đăng ký xe mới.
+        for (const v of ["oto", "moto", "xmd", "khac"]) {
+          const dkm = values[`${v}_dkm`];
+          if (dkm == null) continue;
+          values[`${v}_tt_ld`] = Math.floor(dkm / 2);
+          values[`${v}_tt_nk`] = Math.floor(dkm / 4);
+        }
         const input = {
           values,
           notes: {

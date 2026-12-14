@@ -166,3 +166,12 @@ model ReportingSchedule {
   effectiveFrom      DateTime @default(now())
   updatedAt          DateTime @updatedAt
 }
+
+/// Các phiên bản biểu do admin chỉnh. Chưa có bản nào thì dùng biểu mặc định trong code (bản 3).
+model FormTemplate {
+  version    Int      @id
+  definition Json
+  note       String   @default("")
+  createdBy  String
+  createdAt  DateTime @default(now())
+}
