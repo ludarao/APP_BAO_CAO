@@ -438,7 +438,7 @@ export const departmentForm: FormDef = {
     v("vnetraffic", "tiepnhan", "8. Hướng dẫn cài đặt VNeTraffic", { short: "VNeTraffic" }),
     v("lephi_tt", "tiepnhan", "9. Tiền DVC toàn trình", { short: "Tiền toàn trình", unit: "money" }),
     v("lephi_tp", "tiepnhan", "10. Tiền hồ sơ 1 phần + trực tiếp", { short: "Tiền 1 phần", unit: "money" }),
-    sumRow("lephi", "tiepnhan", "11. Tổng tiền", ["lephi_tt", "lephi_tp"], { short: "Lệ phí", hint: "(9) + (10)", role: "fee" }),
+    sumRow("lephi", "tiepnhan", "11. Tổng tiền", ["lephi_tt", "lephi_tp"], { short: "Lệ phí", hint: "(9) + (10)", unit: "money", role: "fee" }),
     v("tt_tbut", "dvc", "10. Cấp giấy phép sử dụng thiết bị phát tín hiệu của xe quyền ưu tiên", { short: "Thiết bị ưu tiên" }),
     v("tt_ld", "dvc", "11. Hồ sơ tiếp nhận dịch vụ công toàn trình xe lắp ráp trong nước", { short: "TT lắp ráp" }),
     v("tt_nk", "dvc", "12. Hồ sơ tiếp nhận dịch vụ công toàn trình xe nhập khẩu", { short: "TT nhập khẩu" }),
@@ -480,8 +480,8 @@ export const departmentForm: FormDef = {
     { id: "pakn_gq_le", left: "pakn_gq", op: "lte", right: "pakn_tn", level: "warning", message: "PAKN đã giải quyết lớn hơn PAKN đã tiếp nhận." },
   ],
 };
-/** Bản 2: bỏ các ô trực tiếp / trong hạn / quá hạn, đúng bảng nhập A59:E109. */
-export const DEPARTMENT_FORM_VERSION = 2;
+/** Bản 2: bỏ các ô trực tiếp / trong hạn / quá hạn, đúng bảng nhập A59:E109. Bản 3: dòng Tổng tiền là tiền. */
+export const DEPARTMENT_FORM_VERSION = 3;
 export const builtinForm = (family: Family) =>
   family === "DEPARTMENT"
     ? { version: DEPARTMENT_FORM_VERSION, def: departmentForm }
