@@ -28,7 +28,8 @@ export const POST = endpoint(async (req) => {
       if (existingCodes.has(row.code)) return null;
       const username =
         row.username || `${slug(row.name).slice(0, 50)}_${slug(row.code)}`;
-      const password = `Bc!${randomBytes(12).toString("base64url")}`;
+      const password =
+        row.password || `Bc!${randomBytes(12).toString("base64url")}`;
       return {
         code: row.code,
         username,
@@ -83,12 +84,8 @@ export const POST = endpoint(async (req) => {
         if (old) {
           await tx.unit.update({
             where: { id: old.id },
-            data: {
-              name: row.name,
-              group: row.group,
-              parentCode: row.parentCode || null,
-              scope: row.scope,
-            },
+            // Mẫu chỉ có mã, tên, tài khoản, mật khẩu: giữ nguyên nhóm, cấp trên, phạm vi.
+            data: { name: row.name },
           });
           updated++;
         } else {

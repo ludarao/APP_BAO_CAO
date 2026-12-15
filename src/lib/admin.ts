@@ -20,6 +20,13 @@ export const unitRowSchema = z.object({
       "Tên đăng nhập chỉ gồm chữ thường không dấu, số và _.",
     )
     .default(""),
+  // Mật khẩu ban đầu; để trống thì hệ thống tự sinh. Chỉ dùng khi tạo tài khoản mới.
+  password: z
+    .string()
+    .max(72, "Mật khẩu không quá 72 ký tự.")
+    .refine((v) => v === "" || v.length >= 8, "Mật khẩu cần ít nhất 8 ký tự.")
+    .refine((v) => !/\s/.test(v), "Mật khẩu không chứa dấu cách.")
+    .default(""),
 });
 export const periodSchema = z
   .object({
