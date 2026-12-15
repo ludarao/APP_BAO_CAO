@@ -18,6 +18,7 @@ import {
   RotateCw,
   Search,
   Send,
+  Trash2,
   Upload,
   Users,
   XCircle,
@@ -78,6 +79,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     [group, setGroup] = useState(""),
     [status, setStatus] = useState(""),
     [selected, setSelected] = useState<string[]>([]);
+  const [deleting, setDeleting] = useState<Unit | null>(null);
   const [modal, setModal] = useState(""),
     [credentials, setCredentials] = useState<Credential[]>([]),
     [busy, setBusy] = useState(false),
@@ -173,6 +175,18 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     } catch (e) {
       notify((e as Error).message);
     }
+  }
+  async function removeUnit(u: Unit, confirmCode: string) {
+    const r = await api(
+      "/api/admin/units",
+      { unitId: u.id, confirmCode },
+      "DELETE",
+    );
+    setDeleting(null);
+    await refresh(data.selectedId);
+    notify(
+      `Đã xóa đơn vị ${r.name}${r.reports ? ` cùng ${r.reports} báo cáo` : ""}.`,
+    );
   }
   async function showHistory(a: Assignment) {
     if (!a.report) return;
@@ -755,6 +769,14 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                           >
                             <LockKeyhole size={16} />
                           </button>
+                          <button
+                            className="icon-button danger"
+                            title="Xóa đơn vị"
+                            aria-label={`Xóa đơn vị ${u.name}`}
+                            onClick={() => setDeleting(u)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -865,6 +887,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                       CHANGE_DEADLINE: "Thay đổi thời gian nhập",
                       RESET_PASSWORD: "Đặt lại mật khẩu",
                       UNIT_ACTIVE: "Đổi trạng thái đơn vị",
+                      DELETE_UNIT: "Xóa đơn vị",
                     } as Record<string, string>
                   )[a.action] || a.action}
                 </strong>
@@ -874,6 +897,13 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
             </details>
           ))}
         </section>
+      )}
+      {deleting && (
+        <DeleteUnit
+          unit={deleting}
+          close={() => setDeleting(null)}
+          confirm={(code) => removeUnit(deleting, code)}
+        />
       )}
       {(modal === "import" || modal === "unit") && (
         <ImportUnits
@@ -1075,6 +1105,72 @@ function saveBlob(blob: Blob, name: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function DeleteUnit({
+  unit,
+  close,
+  confirm,
+}: {
+  unit: Unit;
+  close: () => void;
+  confirm: (code: string) => Promise<void>;
+}) {
+  const [code, setCode] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const match = code.trim() === unit.code;
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!match || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await confirm(code.trim());
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Xóa đơn vị" close={() => !busy && close()}>
+      <form onSubmit={submit} className="delete-unit">
+        <p>
+          Xóa vĩnh viễn <strong>{unit.name}</strong> ({unit.code}), tài khoản{" "}
+          <code>{unit.users?.[0]?.username || "chưa cấp"}</code>, cùng toàn bộ
+          báo cáo đã gửi và lịch sử sửa của đơn vị. Không khôi phục được.
+        </p>
+        <p className="muted">
+          Nếu chỉ muốn tạm ngừng, dùng nút khóa đơn vị thay vì xóa. Số liệu
+          của đơn vị sẽ không còn trong tổng hợp và file Excel sau khi xóa.
+        </p>
+        <label>
+          Gõ lại mã đơn vị <strong>{unit.code}</strong> để xác nhận
+          <input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="characters"
+          />
+        </label>
+        {error && <p className="error-text">{error}</p>}
+        <div className="actions end">
+          <button
+            type="button"
+            className="button secondary"
+            onClick={close}
+            disabled={busy}
+          >
+            Hủy
+          </button>
+          <button className="button danger" disabled={!match || busy}>
+            <Trash2 size={15} />
+            {busy ? "Đang xóa…" : "Xóa đơn vị"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
 }
 function ImportUnits({
   manual,

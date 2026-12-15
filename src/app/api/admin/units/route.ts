@@ -180,3 +180,69 @@ export const PATCH = endpoint(async (req) => {
   });
   return NextResponse.json({ ok: true });
 });
+// Xóa hẳn một đơn vị: tài khoản, phiên đăng nhập, phân công, báo cáo và lịch sử sửa.
+// Admin phải gõ lại đúng mã đơn vị. Đơn vị cấp dưới (nếu có) được tách khỏi cấp trên.
+export const DELETE = endpoint(async (req) => {
+  const actor = await requireUser(true);
+  await rateLimit(`unit-delete:${actor.id}`, 30, 60);
+  const input = z
+    .object({ unitId: z.string().min(1), confirmCode: z.string().trim() })
+    .parse(await body(req));
+  const result = await db().$transaction(
+    async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(701030)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(701028)`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(701029)`;
+      const unit = await tx.unit.findUnique({ where: { id: input.unitId } });
+      if (!unit) throw new ApiError(404, "Đơn vị không còn tồn tại.");
+      if (input.confirmCode !== unit.code)
+        throw new ApiError(400, "Mã đơn vị nhập lại chưa đúng.");
+      const reports = await tx.report.findMany({
+        where: { assignment: { unitId: unit.id } },
+        select: { id: true },
+      });
+      const reportIds = reports.map((r) => r.id);
+      const revisions = await tx.revision.deleteMany({
+        where: { OR: [{ unitId: unit.id }, { reportId: { in: reportIds } }] },
+      });
+      await tx.report.deleteMany({ where: { id: { in: reportIds } } });
+      const assignments = await tx.assignment.deleteMany({
+        where: { unitId: unit.id },
+      });
+      await tx.contact.deleteMany({ where: { unitId: unit.id } });
+      const users = await tx.user.findMany({
+        where: { unitId: unit.id },
+        select: { id: true, username: true },
+      });
+      await tx.session.deleteMany({
+        where: { userId: { in: users.map((u) => u.id) } },
+      });
+      await tx.user.deleteMany({ where: { unitId: unit.id } });
+      const children = await tx.unit.updateMany({
+        where: { parentCode: unit.code },
+        data: { parentCode: null },
+      });
+      await tx.unit.delete({ where: { id: unit.id } });
+      const detail = {
+        code: unit.code,
+        name: unit.name,
+        usernames: users.map((u) => u.username),
+        reports: reportIds.length,
+        revisions: revisions.count,
+        assignments: assignments.count,
+        detachedChildren: children.count,
+      };
+      await tx.audit.create({
+        data: {
+          actorId: actor.id,
+          action: "DELETE_UNIT",
+          target: unit.id,
+          detail,
+        },
+      });
+      return detail;
+    },
+    { maxWait: 10000, timeout: 20000 },
+  );
+  return NextResponse.json({ ok: true, ...result });
+});
