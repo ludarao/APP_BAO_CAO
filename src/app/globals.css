@@ -6660,3 +6660,24 @@ tbody tr:hover {
     grid-column: 2 / -1;
   }
 }
+
+/* Hộp xóa đơn vị */
+.icon-button.danger {
+  color: var(--bad);
+}
+.delete-unit {
+  display: grid;
+  gap: 12px;
+}
+.delete-unit p {
+  margin: 0;
+}
+.delete-unit label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.error-text {
+  color: var(--bad);
+  font-size: 13px;
+}
