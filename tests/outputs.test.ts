@@ -17,6 +17,9 @@ describe("Biểu tuần cấp phòng", () => {
     expect(departmentForm.rows.every((r) => r.scope === "vehicle")).toBe(true);
     // Đúng các dòng của bảng nhập: I, 1–11, 10–20, II, 21–41.
     expect(departmentForm.rows.length).toBe(45);
+    // Dòng tổng tiền phải hiện là tiền, giống các dòng tiền thành phần.
+    const money = departmentForm.rows.filter((r) => r.calc?.type === "sum" && r.calc.of.some((id) => departmentForm.rows.find((x) => x.id === id)?.unit === "money"));
+    expect(money.map((r) => [r.id, r.unit])).toEqual([["lephi", "money"]]);
   });
 });
 
