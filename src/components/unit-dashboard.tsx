@@ -33,7 +33,9 @@ import { Gauge, KpiTile, RecordColumns, VehicleCards } from "./admin-charts";
 
 /** Nhãn tháng ngắn theo tháng cuối của khoảng số liệu, ví dụ "T12/26". */
 function monthLabel(a: Assignment) {
-  const [, m, y] = formatDay(a.period.endAt).split("/");
+  const [d, m, y] = formatDay(a.period.endAt).split("/");
+  // Kỳ tuần ghi ngày chốt, ví dụ "18/12".
+  if (a.period.kind === "WEEK") return `${Number(d)}/${Number(m)}`;
   return `T${Number(m)}/${y.slice(-2)}`;
 }
 const formOf = (a: Assignment): FormDef => formOfPeriod(a.period) ?? defaultForm;

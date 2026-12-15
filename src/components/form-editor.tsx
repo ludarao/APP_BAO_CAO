@@ -44,7 +44,41 @@ const newId = (prefix: string) =>
   `${prefix}_${Date.now().toString(36)}${Math.floor(Math.random() * 36).toString(36)}`;
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 
-export default function FormEditor({ notify }: { notify: (m: string) => void }) {
+/** Hai biểu riêng: biểu tháng của xã phường và biểu tuần của cấp phòng. */
+export default function FormEditors({ notify }: { notify: (m: string) => void }) {
+  const [family, setFamily] = useState<"COMMUNE" | "DEPARTMENT">("COMMUNE");
+  return (
+    <>
+      <div className="pf-tabs scope-tabs two" role="tablist" aria-label="Chọn biểu">
+        {(
+          [
+            ["COMMUNE", "Biểu tháng · xã phường"],
+            ["DEPARTMENT", "Biểu tuần · cấp phòng"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={family === id}
+            className={`pf-tab ${family === id ? "selected" : ""}`}
+            onClick={() => setFamily(id)}
+          >
+            <span className="pf-label">{label}</span>
+          </button>
+        ))}
+      </div>
+      <FormEditor key={family} family={family} notify={notify} />
+    </>
+  );
+}
+
+function FormEditor({
+  family,
+  notify,
+}: {
+  family: "COMMUNE" | "DEPARTMENT";
+  notify: (m: string) => void;
+}) {
   const [info, setInfo] = useState<Info | null>(null),
     [def, setDef] = useState<FormDef | null>(null),
     [open, setOpen] = useState<string | null>(null),
@@ -52,7 +86,7 @@ export default function FormEditor({ notify }: { notify: (m: string) => void }) 
     [note, setNote] = useState(""),
     [busy, setBusy] = useState(false);
   const load = () =>
-    api("/api/admin/forms")
+    api(`/api/admin/forms?family=${family}`)
       .then((r: Info) => {
         setInfo(r);
         setDef(clone(r.active.def));
@@ -163,7 +197,7 @@ export default function FormEditor({ notify }: { notify: (m: string) => void }) 
   async function save() {
     setBusy(true);
     try {
-      const r = await api("/api/admin/forms", { definition: def, note });
+      const r = await api("/api/admin/forms", { family, definition: def, note });
       notify(
         `Đã lưu biểu bản ${r.version}. ${r.upgraded} kỳ chưa có báo cáo chuyển sang biểu mới.`,
       );
@@ -186,7 +220,11 @@ export default function FormEditor({ notify }: { notify: (m: string) => void }) 
       <div className="page-heading">
         <div>
           <div className="eyebrow">BIỂU MẪU BÁO CÁO</div>
-          <h1>Chỉnh biểu mẫu nhập</h1>
+          <h1>
+            {family === "DEPARTMENT"
+              ? "Biểu nhập tuần của cấp phòng"
+              : "Biểu nhập tháng của xã phường"}
+          </h1>
           <p>
             Đang dùng bản {info.active.version}
             {info.active.version === info.builtinVersion ? " (mặc định)" : ""} ·{" "}

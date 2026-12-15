@@ -32,7 +32,8 @@ import {
   type Values,
   type VehicleId,
 } from "@/lib/form-def";
-import type { Bootstrap } from "@/lib/types";
+import type { Bootstrap, Period } from "@/lib/types";
+import Outputs from "./outputs";
 import { ValuesMatrix, VehicleIcon } from "./vehicle-report";
 import {
   RankingChart,
@@ -92,6 +93,13 @@ interface Summary {
     };
   };
 }
+type Scope = "dept" | "commune" | "province";
+const scopes: { id: Scope; label: string; hint: string }[] = [
+  { id: "dept", label: "Cấp phòng", hint: "Theo kỳ tuần đã giao hoặc khoảng tự chọn" },
+  { id: "commune", label: "Xã phường", hint: "Theo kỳ tháng đã giao hoặc khoảng tự chọn" },
+  { id: "province", label: "Toàn tỉnh", hint: "Kỳ tháng xã phường + các tuần cấp phòng chốt trong tháng" },
+];
+/** Số liệu tổng hợp chia ba phạm vi: cấp phòng (tuần), xã phường (tháng), toàn tỉnh (tháng). */
 export default function Analytics({
   data,
   notify,
@@ -99,7 +107,90 @@ export default function Analytics({
   data: Bootstrap;
   notify: (message: string) => void;
 }) {
-  const [periodId, setPeriod] = useState(data.selectedId || "");
+  const [scope, setScope] = useState<Scope>("commune"),
+    [view, setView] = useState<"dashboard" | "tables">("dashboard");
+  const weeks = (data.periods || []).filter((p) => p.kind === "WEEK");
+  const months = (data.periods || []).filter((p) => p.kind === "MONTH");
+  return (
+    <>
+      <div className="pf-tabs scope-tabs three" role="tablist" aria-label="Phạm vi tổng hợp">
+        {scopes.map((s) => (
+          <button
+            key={s.id}
+            role="tab"
+            aria-selected={scope === s.id}
+            className={`pf-tab ${scope === s.id ? "selected" : ""}`}
+            onClick={() => setScope(s.id)}
+          >
+            <span className="pf-label">{s.label}</span>
+            <b>{s.id === "dept" ? weeks.length : months.length}</b>
+          </button>
+        ))}
+      </div>
+      {scope === "commune" ? (
+        <>
+          <div className="pf-tabs view-tabs two" role="tablist" aria-label="Cách xem">
+            {(
+              [
+                ["dashboard", "Dashboard theo kỳ"],
+                ["tables", "3 biểu đầu ra"],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                aria-selected={view === id}
+                className={`pf-tab ${view === id ? "selected" : ""}`}
+                onClick={() => setView(id)}
+              >
+                <span className="pf-label">{label}</span>
+              </button>
+            ))}
+          </div>
+          {view === "dashboard" ? (
+            <CommuneDashboard data={data} periods={months} notify={notify} />
+          ) : (
+            <Outputs key="commune" scope="commune" periods={months} notify={notify} allowRange />
+          )}
+        </>
+      ) : (
+        <>
+          <div className="page-heading compact">
+            <div>
+              <div className="eyebrow">SỐ LIỆU ĐÃ NHẬP</div>
+              <h1>{scope === "dept" ? "Tổng hợp cấp phòng" : "Tổng hợp toàn tỉnh"}</h1>
+              <p>
+                {scope === "dept"
+                  ? "Theo từng kỳ tuần đã giao hoặc khoảng thời gian tự chọn. Các mục của xã phường để trống."
+                  : "Cộng số liệu kỳ tháng của xã phường với các kỳ tuần cấp phòng có ngày chốt nằm trong khoảng số liệu của tháng đó."}
+              </p>
+            </div>
+          </div>
+          <Outputs
+            key={scope}
+            scope={scope}
+            periods={scope === "dept" ? weeks : months}
+            notify={notify}
+            allowRange={scope === "dept"}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function CommuneDashboard({
+  data,
+  periods,
+  notify,
+}: {
+  data: Bootstrap;
+  periods: Period[];
+  notify: (message: string) => void;
+}) {
+  const [periodId, setPeriod] = useState(
+    periods.find((p) => p.id === data.selectedId)?.id || periods[0]?.id || "",
+  );
   const [unitId, setUnit] = useState(""),
     [drafts, setDrafts] = useState(false),
     [vehicle, setVehicle] = useState<VehicleId | "all">("all"),
@@ -186,11 +277,20 @@ export default function Analytics({
           </button>
           {periodId && (
             <a
-              className="button"
+              className="button secondary"
               href={`/api/admin/export?periodId=${periodId}&unitId=${encodeURIComponent(unitId)}&drafts=${drafts}`}
             >
               <ArrowDownToLine size={16} />
               Xuất Excel theo bộ lọc
+            </a>
+          )}
+          {periodId && !unitId && (
+            <a
+              className="button"
+              href={`/api/admin/outputs?scope=commune&periodId=${periodId}&drafts=${drafts}&format=xlsx`}
+            >
+              <ArrowDownToLine size={16} />
+              Tải Excel 3 biểu
             </a>
           )}
         </div>
@@ -208,7 +308,7 @@ export default function Analytics({
             <option value="" disabled>
               Chưa có kỳ
             </option>
-            {data.periods?.map((p) => (
+            {periods.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.title}
               </option>

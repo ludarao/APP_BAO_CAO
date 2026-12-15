@@ -14,6 +14,8 @@ model Unit {
   group       String       @default("Đơn vị trực thuộc")
   parentCode  String?
   scope       String       @default("DIRECT")
+  /// COMMUNE: xã phường, báo cáo tháng. DEPARTMENT: cấp phòng, báo cáo tuần.
+  tier        String       @default("COMMUNE")
   active      Boolean      @default(true)
   createdAt   DateTime     @default(now())
   users       User[]
@@ -169,9 +171,13 @@ model ReportingSchedule {
 
 /// Các phiên bản biểu do admin chỉnh. Chưa có bản nào thì dùng biểu mặc định trong code (bản 3).
 model FormTemplate {
-  version    Int      @id
+  /// COMMUNE: biểu tháng của xã phường. DEPARTMENT: biểu tuần của cấp phòng.
+  family     String   @default("COMMUNE")
+  version    Int
   definition Json
   note       String   @default("")
   createdBy  String
   createdAt  DateTime @default(now())
+
+  @@id([family, version])
 }

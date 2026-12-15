@@ -18,15 +18,19 @@ export const scheduleSchema = z
     dataEndInOpenMonth: z.boolean().default(false),
   })
   .refine(
-    (r) => r.dataEndInOpenMonth || r.dataEndDay >= r.dataStartDay,
+    (r) => r.kind !== "WEEK" || (r.dataEndDay ?? 5) <= 7,
+    "Ngày chốt số liệu tuần phải từ thứ Hai đến Chủ nhật.",
+  )
+  .refine(
+    (r) => r.kind === "WEEK" || r.dataEndInOpenMonth || r.dataEndDay >= r.dataStartDay,
     "Ngày kết thúc khoảng số liệu phải sau ngày bắt đầu.",
   )
   .refine(
-    (r) => !r.dataEndInOpenMonth || r.dataEndDay < r.dataStartDay,
+    (r) => r.kind === "WEEK" || !r.dataEndInOpenMonth || r.dataEndDay < r.dataStartDay,
     "Khoảng số liệu kéo sang tháng mở cổng phải kết thúc trước ngày bắt đầu của tháng đó, để các kỳ không chồng nhau.",
   )
   .refine(
-    (r) => !r.dataEndInOpenMonth || r.dataEndDay < r.openingDay,
+    (r) => r.kind === "WEEK" || !r.dataEndInOpenMonth || r.dataEndDay < r.openingDay,
     "Khoảng số liệu phải kết thúc trước ngày mở cổng.",
   )
   .refine(
@@ -117,12 +121,52 @@ function monthDataRange(
     month: `${em + 1}/${ey}`,
   };
 }
+export const weekdays = ["", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy", "Chủ nhật"];
+/**
+ * Kỳ tuần của cấp phòng: số liệu từ ngày sau ngày chốt tuần trước đến hết ngày chốt
+ * (dataEndDay: 1 = thứ Hai … 7 = Chủ nhật, mặc định thứ Sáu). Cổng mở vào openingDay
+ * đầu tiên kể từ ngày chốt (trùng ngày chốt thì mở ngay hôm đó).
+ */
+function weekPeriods(rule: ScheduleRule, now: Date, horizonDays: number) {
+  const endDow = rule.dataEndDay ?? 5;
+  const d = new Date(now.getTime() + VN);
+  const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  const todayDow = ((new Date(today).getUTCDay() + 6) % 7) + 1;
+  let end = today - ((todayDow - endDow + 7) % 7) * DAY - 7 * DAY;
+  const offset = (rule.openingDay - endDow + 7) % 7;
+  const limit = now.getTime() + horizonDays * DAY;
+  const dm = (t: number) => {
+    const x = new Date(t);
+    return `${x.getUTCDate()}/${x.getUTCMonth() + 1}`;
+  };
+  const result = [];
+  for (let i = 0; i < 60; i++, end += 7 * DAY) {
+    const start = end - 6 * DAY;
+    const openDay = end + offset * DAY - VN;
+    const opensAt = new Date(openDay + minutes(rule.opensTime) * 60000);
+    if (opensAt.getTime() > limit) break;
+    if (opensAt < new Date(rule.effectiveFrom)) continue;
+    const ey = new Date(end).getUTCFullYear();
+    result.push({
+      autoKey: `WEEK:${new Date(start).toISOString().slice(0, 10)}`,
+      kind: "WEEK" as Kind,
+      title: `Báo cáo tuần ${dm(start)}${new Date(start).getUTCFullYear() !== ey ? `/${new Date(start).getUTCFullYear()}` : ""}–${dm(end)}/${ey}`,
+      startAt: new Date(start - VN),
+      endAt: new Date(end + DAY - VN - 1),
+      opensAt,
+      dueAt: new Date(openDay + rule.dueAfterDays * DAY + minutes(rule.dueTime) * 60000),
+      closesAt: new Date(openDay + rule.closeAfterDays * DAY + minutes(rule.closesTime) * 60000),
+    });
+  }
+  return result;
+}
 export function plannedPeriods(
   rule: ScheduleRule,
   now = new Date(),
   horizonDays = 366,
 ) {
   if (!rule.enabled) return [];
+  if (rule.kind === "WEEK") return weekPeriods(rule, now, horizonDays);
   const result = [];
   const limit = now.getTime() + horizonDays * DAY;
   for (
@@ -133,7 +177,7 @@ export function plannedPeriods(
     if (boundary.getTime() - VN > limit) break;
     const start = shift(boundary, -1, rule.kind);
     const maxDay =
-      rule.kind === "WEEK"
+      (rule.kind as Kind) === "WEEK"
         ? 7
         : new Date(
             Date.UTC(boundary.getUTCFullYear(), boundary.getUTCMonth() + 1, 0),
@@ -156,7 +200,7 @@ export function plannedPeriods(
       monthLabel = data.month;
     }
     const label =
-      rule.kind === "WEEK"
+      (rule.kind as Kind) === "WEEK"
         ? `${start.getUTCDate()}/${start.getUTCMonth() + 1}${start.getUTCFullYear() !== lastDay.getUTCFullYear() ? `/${start.getUTCFullYear()}` : ""}–${lastDay.getUTCDate()}/${lastDay.getUTCMonth() + 1}/${lastDay.getUTCFullYear()}`
         : rule.kind === "MONTH"
           ? monthLabel

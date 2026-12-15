@@ -6,6 +6,7 @@ export interface Unit {
   group: string;
   parentCode: string | null;
   scope: string;
+  tier?: string;
   active: boolean;
   users?: {
     id: string;

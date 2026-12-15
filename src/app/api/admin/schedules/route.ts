@@ -3,15 +3,14 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { ApiError, body, endpoint } from "@/lib/http";
-import { REPORT_KIND } from "@/lib/forms";
 import { scheduleSchema } from "@/lib/schedule-calendar";
-import { syncSchedules } from "@/lib/schedules";
+import { SCHEDULE_KINDS, syncSchedules } from "@/lib/schedules";
 export const maxDuration = 60;
 export const GET = endpoint(async () => {
   await requireUser(true);
   return NextResponse.json({
     schedules: await db().reportingSchedule.findMany({
-      where: { kind: REPORT_KIND },
+      where: { kind: { in: SCHEDULE_KINDS } },
     }),
   });
 });
@@ -23,8 +22,8 @@ export const POST = endpoint(async (req) => {
       applyToOpen: z.boolean().default(false),
     })
     .parse(await body(req));
-  if (schedule.kind !== REPORT_KIND)
-    throw new ApiError(400, "Chỉ dùng lịch báo cáo tháng.");
+  if (!SCHEDULE_KINDS.includes(schedule.kind))
+    throw new ApiError(400, "Chỉ dùng lịch báo cáo tháng (xã phường) và tuần (cấp phòng).");
   await db().$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(701029)`;
     const old = await tx.reportingSchedule.findUnique({
