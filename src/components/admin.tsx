@@ -44,8 +44,13 @@ type UnitRow = {
   group: string;
   parentCode: string;
   username: string;
+  password: string;
   scope: "DIRECT" | "INCLUDES_CHILDREN";
 };
+// Mẫu cấp tài khoản: chỉ mã, tên, tài khoản và mật khẩu.
+const unitHeaders = ["Mã đơn vị", "Tên đơn vị", "Tài khoản", "Mật khẩu"];
+const autoUsername = (r: { name: string; code: string }) =>
+  `${slug(r.name).slice(0, 50)}_${slug(r.code)}`;
 const statusText: Record<string, string> = {
   EMPTY: "Chưa nhận dữ liệu",
   DRAFT: "Đã gửi tạm",
@@ -1092,6 +1097,7 @@ function ImportUnits({
     group: "Đơn vị trực thuộc",
     parentCode: "",
     username: "",
+    password: "",
     scope: "DIRECT",
   });
   const picker = useRef<HTMLInputElement>(null);
@@ -1099,22 +1105,9 @@ function ImportUnits({
     const ExcelJS = (await import("exceljs")).default;
     const book = new ExcelJS.Workbook(),
       sheet = book.addWorksheet("Đơn vị");
-    sheet.addRow([
-      "Mã đơn vị",
-      "Tên đơn vị",
-      "Nhóm đơn vị",
-      "Mã cấp trên",
-      "Tên đăng nhập",
-      "Phạm vi số liệu",
-    ]);
-    sheet.addRow([
-      "DV001",
-      "Đơn vị mẫu",
-      "Đơn vị trực thuộc",
-      "",
-      "",
-      "DIRECT",
-    ]);
+    sheet.addRow(unitHeaders);
+    sheet.addRow(["DV001", "Đơn vị mẫu", "donvimau", "donvimau@matkhau1"]);
+    sheet.getRow(1).font = { bold: true };
     sheet.columns.forEach((c) => (c.width = 28));
     saveBlob(
       new Blob([new Uint8Array(await book.xlsx.writeBuffer())]),
@@ -1133,14 +1126,7 @@ function ImportUnits({
       const sheet = wb.worksheets[0];
       if (!sheet || sheet.rowCount > 2001)
         throw new Error("File cần 1–2.000 dòng dữ liệu.");
-      const expected = [
-        "Mã đơn vị",
-        "Tên đơn vị",
-        "Nhóm đơn vị",
-        "Mã cấp trên",
-        "Tên đăng nhập",
-        "Phạm vi số liệu",
-      ];
+      const expected = unitHeaders;
       if (
         !expected.every(
           (v, i) =>
@@ -1167,19 +1153,15 @@ function ImportUnits({
         const value = {
           code: vals[0],
           name: vals[1],
-          group: vals[2] || "Đơn vị trực thuộc",
-          parentCode: vals[3],
-          username: vals[4],
-          scope: vals[5] || "DIRECT",
+          username: vals[2],
+          password: vals[3],
         };
         const result = unitRowSchema.safeParse(value);
         if (!result.success) {
           issues.push(`Dòng ${index}: ${result.error.issues[0].message}`);
           return;
         }
-        const username =
-          result.data.username ||
-          `${slug(result.data.name).slice(0, 50)}_${slug(result.data.code)}`;
+        const username = result.data.username || autoUsername(result.data);
         if (codes.has(value.code) || usernames.has(username)) {
           issues.push(`Dòng ${index}: trùng mã đơn vị hoặc tên đăng nhập.`);
           return;
@@ -1284,47 +1266,29 @@ function ImportUnits({
               />
             </label>
             <label>
-              Nhóm đơn vị
-              <input
-                value={form.group}
-                onChange={(e) => setForm({ ...form, group: e.target.value })}
-              />
-            </label>
-            <label>
-              Mã cấp trên
-              <input
-                value={form.parentCode}
-                onChange={(e) =>
-                  setForm({ ...form, parentCode: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Tên đăng nhập tùy chọn
+              Tài khoản
               <input
                 value={form.username}
                 onChange={(e) => setForm({ ...form, username: e.target.value })}
-                placeholder="Tự sinh từ tên và mã đơn vị"
+                placeholder="Để trống: tự sinh từ tên và mã"
+                autoCapitalize="none"
+                autoComplete="off"
               />
             </label>
             <label>
-              Phạm vi số liệu
-              <select
-                value={form.scope}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    scope: e.target.value as UnitRow["scope"],
-                  })
-                }
-              >
-                <option value="DIRECT">Chỉ số liệu của đơn vị</option>
-                <option value="INCLUDES_CHILDREN">Đã bao gồm cấp dưới</option>
-              </select>
+              Mật khẩu
+              <input
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="Để trống: tự sinh mật khẩu ngẫu nhiên"
+                autoCapitalize="none"
+                autoComplete="new-password"
+              />
             </label>
           </div>
           <p className="muted">
-            Nếu mã đã tồn tại, cập nhật thông tin và giữ tài khoản/mật khẩu cũ.
+            Đơn vị đăng nhập lần đầu sẽ phải đổi mật khẩu. Nếu mã đã tồn tại,
+            chỉ cập nhật tên đơn vị, giữ tài khoản và mật khẩu cũ.
           </p>
           <div className="actions end">
             <button className="button" disabled={busy}>
@@ -1335,8 +1299,10 @@ function ImportUnits({
       ) : (
         <>
           <p>
-            Tải file mẫu, điền danh sách và xem trước trước khi tạo tài khoản.
-            Tài khoản cũ được giữ nguyên.
+            File mẫu gồm 4 cột: <strong>Mã đơn vị, Tên đơn vị, Tài khoản, Mật
+            khẩu</strong>. Để trống tài khoản hoặc mật khẩu thì hệ thống tự
+            sinh. Đơn vị đã có (trùng mã) chỉ được cập nhật tên, giữ tài khoản
+            cũ.
           </p>
           <div
             className="upload-zone"
@@ -1377,8 +1343,8 @@ function ImportUnits({
                   <tr>
                     <th>Mã</th>
                     <th>Tên đơn vị</th>
-                    <th>Nhóm</th>
-                    <th>Tài khoản dự kiến</th>
+                    <th>Tài khoản</th>
+                    <th>Mật khẩu</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1386,10 +1352,9 @@ function ImportUnits({
                     <tr key={r.code}>
                       <td>{r.code}</td>
                       <td>{r.name}</td>
-                      <td>{r.group}</td>
-                      <td>
-                        {r.username ||
-                          `${slug(r.name).slice(0, 50)}_${slug(r.code)}`}
+                      <td>{r.username || autoUsername(r)}</td>
+                      <td className="muted">
+                        {r.password ? "Theo file" : "Tự sinh"}
                       </td>
                     </tr>
                   ))}
