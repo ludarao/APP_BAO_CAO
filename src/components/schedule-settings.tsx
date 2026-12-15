@@ -2,12 +2,18 @@
 import { useEffect, useState } from "react";
 import { CalendarClock, Save } from "lucide-react";
 import { api } from "@/lib/client";
-import { REPORT_KIND } from "@/lib/forms";
 import {
   plannedPeriods,
   scheduleSchema,
+  weekdays,
   type ScheduleRule,
 } from "@/lib/schedule-calendar";
+
+type Kind = "WEEK" | "MONTH";
+const defaults: Record<Kind, ScheduleRule> = {
+  WEEK: { kind: "WEEK", enabled: true, openingDay: 5, opensTime: "08:00", dueTime: "17:00", closesTime: "17:00", dueAfterDays: 0, closeAfterDays: 2, dataStartDay: 1, dataEndDay: 5, dataEndInOpenMonth: false, effectiveFrom: new Date(0) },
+  MONTH: { kind: "MONTH", enabled: true, openingDay: 1, opensTime: "08:00", dueTime: "16:00", closesTime: "17:00", dueAfterDays: 0, closeAfterDays: 0, dataStartDay: 1, dataEndDay: 31, dataEndInOpenMonth: false, effectiveFrom: new Date(0) },
+};
 
 const vnTime = (d: Date) =>
   d.toLocaleString("vi-VN", {
@@ -18,6 +24,7 @@ const vnTime = (d: Date) =>
     month: "numeric",
     year: "numeric",
   });
+/** Lịch tự động tách hai phần: cấp phòng báo cáo tuần, xã phường báo cáo tháng. */
 export default function ScheduleSettings({
   notify,
   done,
@@ -25,16 +32,48 @@ export default function ScheduleSettings({
   notify: (message: string) => void;
   done: () => Promise<void>;
 }) {
-  const [rules, setRules] = useState<ScheduleRule[]>([]),
-    [busy, setBusy] = useState(false),
-    [applyOpen, setApplyOpen] = useState(false);
+  const [rules, setRules] = useState<ScheduleRule[] | null>(null);
   useEffect(() => {
     api("/api/admin/schedules")
       .then((r) => setRules(r.schedules))
       .catch((e) => notify(e.message));
   }, [notify]);
-  const kind = REPORT_KIND;
-  const rule = rules.find((r) => r.kind === kind);
+  if (!rules)
+    return (
+      <section className="card schedule-settings">
+        <p>Đang tải lịch mặc định…</p>
+      </section>
+    );
+  return (
+    <div className="schedule-split">
+      {(["WEEK", "MONTH"] as Kind[]).map((kind) => (
+        <ScheduleCard
+          key={kind}
+          kind={kind}
+          initial={rules.find((r) => r.kind === kind) ?? defaults[kind]}
+          notify={notify}
+          done={done}
+        />
+      ))}
+    </div>
+  );
+}
+
+function ScheduleCard({
+  kind,
+  initial,
+  notify,
+  done,
+}: {
+  kind: Kind;
+  initial: ScheduleRule;
+  notify: (message: string) => void;
+  done: () => Promise<void>;
+}) {
+  const [rule, setRule] = useState<ScheduleRule>(initial),
+    [busy, setBusy] = useState(false),
+    [applyOpen, setApplyOpen] = useState(false);
+  const week = kind === "WEEK";
   const check = rule ? scheduleSchema.safeParse(rule) : null;
   const problem = check && !check.success ? check.error.issues[0].message : "";
   const next =
@@ -46,9 +85,7 @@ export default function ScheduleSettings({
         )[0]
       : undefined;
   const update = (patch: Partial<ScheduleRule>) =>
-    setRules((rows) =>
-      rows.map((r) => (r.kind === kind ? { ...r, ...patch } : r)),
-    );
+    setRule((r) => ({ ...r, ...patch }));
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!rule) return;
@@ -60,7 +97,7 @@ export default function ScheduleSettings({
         applyToOpen: applyOpen,
       });
       notify(
-        `Đã lưu lịch mặc định. Tạo ${result.created} kỳ mới, cập nhật ${result.updated} kỳ.${result.skipped ? ` Giữ nguyên ${result.skipped} kỳ do xung đột với hạn riêng của đơn vị.` : ""}`,
+        `Đã lưu lịch ${week ? "tuần cấp phòng" : "tháng xã phường"}. Tạo ${result.created} kỳ mới, cập nhật ${result.updated} kỳ.${result.skipped ? ` Giữ nguyên ${result.skipped} kỳ do xung đột với hạn riêng của đơn vị.` : ""}`,
       );
       await done();
     } catch (e) {
@@ -70,24 +107,56 @@ export default function ScheduleSettings({
     }
   }
   return (
-    <section className="card schedule-settings">
+    <section className={`card schedule-settings ${week ? "tier-dept" : "tier-commune"}`}>
       <div className="section-heading">
         <span className="section-icon">
           <CalendarClock size={22} />
         </span>
         <div>
-          <h2>Lịch báo cáo tháng tự động</h2>
+          <span className={`badge ${week ? "blue" : "green"}`}>
+            {week ? "Cấp phòng" : "Xã phường"}
+          </span>
+          <h2>{week ? "Lịch báo cáo tuần tự động" : "Lịch báo cáo tháng tự động"}</h2>
           <p>
-            Mỗi tháng mở cổng để các đơn vị báo cáo số liệu tháng trước. Chuẩn bị
-            trước 12 tháng; cổng tự mở và khóa theo giờ Việt Nam.
+            {week
+              ? "Giao một loạt kỳ tuần cho các đơn vị cấp phòng, số liệu chốt theo ngày chốt hằng tuần. Chuẩn bị trước 12 tháng."
+              : "Giao kỳ tháng cho các xã phường, mỗi tháng mở cổng báo cáo số liệu tháng trước. Chuẩn bị trước 12 tháng."}{" "}
+            Cổng tự mở và khóa theo giờ Việt Nam.
           </p>
         </div>
       </div>
-      {!rule ? (
-        <p>Đang tải lịch mặc định…</p>
-      ) : (
+      {(
         <form onSubmit={save}>
           <div className="form-grid">
+            {week ? (
+              <>
+                <label>
+                  Ngày chốt số liệu hằng tuần
+                  <select
+                    value={rule.dataEndDay ?? 5}
+                    onChange={(e) => update({ dataEndDay: Number(e.target.value) })}
+                  >
+                    {weekdays.slice(1).map((name, i) => (
+                      <option key={name} value={i + 1}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Ngày mở cổng nhập
+                  <select
+                    value={rule.openingDay}
+                    onChange={(e) => update({ openingDay: Number(e.target.value) })}
+                  >
+                    {weekdays.slice(1).map((name, i) => (
+                      <option key={name} value={i + 1}>
+                        {name}
+                        {i + 1 === (rule.dataEndDay ?? 5) ? " (ngay ngày chốt)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
             <label>
               Ngày mở cổng trong tháng (báo cáo số liệu tháng trước)
                 <input
@@ -100,6 +169,7 @@ export default function ScheduleSettings({
                   }
                 />
             </label>
+            )}
             <label>
               Giờ mở cổng
               <input
@@ -154,6 +224,13 @@ export default function ScheduleSettings({
               />
             </label>
           </div>
+          {week ? (
+            <p className="muted">
+              Số liệu mỗi kỳ tuần tính từ ngày sau ngày chốt tuần trước đến hết ngày chốt.
+              Khi tổng hợp toàn tỉnh, tháng nào lấy các tuần có ngày chốt nằm trong khoảng
+              số liệu của tháng đó; các ngày sau tuần cuối được tính sang tháng sau.
+            </p>
+          ) : (
           <fieldset className="data-range">
             <legend>Khoảng số liệu của mỗi kỳ</legend>
             <div className="form-grid">
@@ -202,6 +279,7 @@ export default function ScheduleSettings({
               ngày kết thúc phải trước ngày mở cổng.
             </small>
           </fieldset>
+          )}
           {problem ? (
             <p className="form-error">{problem}</p>
           ) : (
@@ -237,13 +315,15 @@ export default function ScheduleSettings({
           <p className="muted">
             Mặc định chỉ cập nhật kỳ tự động chưa mở. Kỳ chỉnh thủ công và hạn
             riêng được giữ nguyên; không sửa kỳ đã khóa. Tắt tự tạo không hủy
-            các kỳ đã lên lịch. Ngày 29–31 được lùi về ngày cuối tháng nếu tháng
-            không có ngày đó.
+            các kỳ đã lên lịch.
+            {week
+              ? " Kỳ tuần chỉ giao cho đơn vị cấp phòng."
+              : " Ngày 29–31 được lùi về ngày cuối tháng nếu tháng không có ngày đó. Kỳ tháng chỉ giao cho xã phường."}
           </p>
           <div className="actions end">
             <button className="button" disabled={busy}>
               <Save size={16} />
-              {busy ? "Đang cập nhật lịch…" : "Lưu thời gian mặc định"}
+              {busy ? "Đang cập nhật lịch…" : week ? "Lưu lịch tuần" : "Lưu lịch tháng"}
             </button>
           </div>
         </form>

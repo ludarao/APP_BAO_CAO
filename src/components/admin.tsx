@@ -47,6 +47,7 @@ type UnitRow = {
   username: string;
   password: string;
   scope: "DIRECT" | "INCLUDES_CHILDREN";
+  tier?: "COMMUNE" | "DEPARTMENT";
 };
 // Mẫu cấp tài khoản: chỉ mã, tên, tài khoản và mật khẩu.
 const unitHeaders = ["Mã đơn vị", "Tên đơn vị", "Tài khoản", "Mật khẩu"];
@@ -75,6 +76,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     units = data.units || [],
     assignments = data.assignments || [];
   const period = periods.find((p) => p.id === data.selectedId);
+  const [periodKind, setPeriodKind] = useState<"WEEK" | "MONTH">("MONTH");
   const [search, setSearch] = useState(""),
     [group, setGroup] = useState(""),
     [status, setStatus] = useState(""),
@@ -295,10 +297,19 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                   <option value="" disabled>
                     Chưa có kỳ báo cáo
                   </option>
-                  {periods.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.title}
-                    </option>
+                  {(["MONTH", "WEEK"] as const).map((k) => (
+                    <optgroup
+                      key={k}
+                      label={k === "MONTH" ? "Xã phường · kỳ tháng" : "Cấp phòng · kỳ tuần"}
+                    >
+                      {periods
+                        .filter((p) => p.kind === k)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.title}
+                          </option>
+                        ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>
@@ -726,7 +737,12 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                   .map((u) => (
                     <tr key={u.id}>
                       <td>
-                        <strong>{u.name}</strong>
+                        <strong>
+                          {u.name}
+                          {u.tier === "DEPARTMENT" && (
+                            <span className="badge blue tier-badge">Cấp phòng</span>
+                          )}
+                        </strong>
                         <small>
                           {u.code}
                           {u.scope === "INCLUDES_CHILDREN"
@@ -807,8 +823,26 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
         />
       )}
       {tab === "periods" && (
+        <div className="pf-tabs period-kind-tabs two" role="tablist">
+          {(["MONTH", "WEEK"] as const).map((k) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={periodKind === k}
+              className={`pf-tab ${periodKind === k ? "selected" : ""}`}
+              onClick={() => setPeriodKind(k)}
+            >
+              <span className="pf-label">
+                {k === "MONTH" ? "Xã phường · kỳ tháng" : "Cấp phòng · kỳ tuần"}
+              </span>
+              <b>{periods.filter((p) => p.kind === k).length}</b>
+            </button>
+          ))}
+        </div>
+      )}
+      {tab === "periods" && (
         <div className="period-grid">
-          {periods.map((p) => (
+          {periods.filter((p) => p.kind === periodKind).map((p) => (
             <article className="card period-card" key={p.id}>
               <div className="row-between">
                 <span className="kind-badge">
@@ -857,12 +891,14 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
               </button>
             </article>
           ))}
-          {!periods.length && (
+          {!periods.some((p) => p.kind === periodKind) && (
             <div className="card empty">
               <CalendarDays size={34} />
-              <h3>Chưa có kỳ báo cáo</h3>
+              <h3>Chưa có kỳ báo cáo {periodKind === "WEEK" ? "tuần" : "tháng"}</h3>
               <p>
-                Tạo kỳ báo cáo tháng và giao cho các đơn vị.
+                {periodKind === "WEEK"
+                  ? "Lưu lịch tuần tự động hoặc tạo kỳ tuần và giao cho các đơn vị cấp phòng."
+                  : "Lưu lịch tháng tự động hoặc tạo kỳ tháng và giao cho các xã phường."}
               </p>
             </div>
           )}
@@ -1195,6 +1231,7 @@ function ImportUnits({
     username: "",
     password: "",
     scope: "DIRECT",
+    tier: "COMMUNE",
   });
   const picker = useRef<HTMLInputElement>(null);
   async function template() {
@@ -1362,6 +1399,18 @@ function ImportUnits({
               />
             </label>
             <label>
+              Cấp đơn vị
+              <select
+                value={form.tier}
+                onChange={(e) =>
+                  setForm({ ...form, tier: e.target.value as UnitRow["tier"] })
+                }
+              >
+                <option value="COMMUNE">Xã phường · báo cáo tháng</option>
+                <option value="DEPARTMENT">Cấp phòng · báo cáo tuần</option>
+              </select>
+            </label>
+            <label>
               Tài khoản
               <input
                 value={form.username}
@@ -1384,7 +1433,8 @@ function ImportUnits({
           </div>
           <p className="muted">
             Đơn vị đăng nhập lần đầu sẽ phải đổi mật khẩu. Nếu mã đã tồn tại,
-            chỉ cập nhật tên đơn vị, giữ tài khoản và mật khẩu cũ.
+            chỉ cập nhật tên và cấp đơn vị, giữ tài khoản và mật khẩu cũ. Đổi
+            cấp thì đơn vị được giao lại các kỳ tự động sắp tới theo cấp mới.
           </p>
           <div className="actions end">
             <button className="button" disabled={busy}>
@@ -1494,20 +1544,39 @@ function NewPeriod({
   done: (id: string) => Promise<void>;
 }) {
   const now = new Date();
-  // Mặc định là tháng trước: từ ngày 1 đến hết ngày cuối tháng.
-  const monthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const monthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59);
+  const tierOf = (kind: string) => (kind === "WEEK" ? "DEPARTMENT" : "COMMUNE");
+  const eligible = (kind: string) =>
+    units.filter((u) => u.active && (u.tier || "COMMUNE") === tierOf(kind));
+  // Mặc định kỳ tháng là tháng trước; kỳ tuần là tuần thứ Bảy → thứ Sáu gần nhất.
+  const defaults = (kind: "MONTH" | "WEEK") => {
+    if (kind === "WEEK") {
+      const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59);
+      end.setDate(end.getDate() - ((end.getDay() - 5 + 7) % 7));
+      const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 6);
+      return {
+        title: `Báo cáo tuần ${start.getDate()}/${start.getMonth() + 1}–${end.getDate()}/${end.getMonth() + 1}/${end.getFullYear()}`,
+        startAt: localValue(start),
+        endAt: localValue(end),
+      };
+    }
+    const monthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59);
+    return {
+      title: `Báo cáo tháng ${monthStart.getMonth() + 1}/${monthStart.getFullYear()}`,
+      startAt: localValue(monthStart),
+      endAt: localValue(monthEnd),
+    };
+  };
   const [busy, setBusy] = useState(false),
-    [ids, setIds] = useState(units.filter((u) => u.active).map((u) => u.id));
+    [ids, setIds] = useState(eligible("MONTH").map((u) => u.id));
   const [form, setForm] = useState({
-    title: `Báo cáo tháng ${monthStart.getMonth() + 1}/${monthStart.getFullYear()}`,
-    kind: "MONTH",
-    startAt: localValue(monthStart),
-    endAt: localValue(monthEnd),
+    ...defaults("MONTH"),
+    kind: "MONTH" as "MONTH" | "WEEK",
     opensAt: localValue(now),
     dueAt: localValue(new Date(now.getTime() + 2 * 86400000)),
     closesAt: localValue(new Date(now.getTime() + 3 * 86400000)),
   });
+  const pool = eligible(form.kind);
   const repeat = 1;
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -1550,6 +1619,20 @@ function NewPeriod({
       <form onSubmit={submit}>
         <div className="form-grid">
           <label>
+            Loại kỳ
+            <select
+              value={form.kind}
+              onChange={(e) => {
+                const kind = e.target.value as "MONTH" | "WEEK";
+                setForm({ ...form, ...defaults(kind), kind });
+                setIds(eligible(kind).map((u) => u.id));
+              }}
+            >
+              <option value="MONTH">Kỳ tháng · giao xã phường</option>
+              <option value="WEEK">Kỳ tuần · giao cấp phòng</option>
+            </select>
+          </label>
+          <label>
             Tên kỳ báo cáo
             <input
               required
@@ -1584,19 +1667,14 @@ function NewPeriod({
             type="button"
             className="text-button"
             onClick={() =>
-              setIds(
-                ids.length === units.filter((u) => u.active).length
-                  ? []
-                  : units.filter((u) => u.active).map((u) => u.id),
-              )
+              setIds(ids.length === pool.length ? [] : pool.map((u) => u.id))
             }
           >
             Chọn / bỏ tất cả
           </button>
         </div>
         <div className="unit-checks">
-          {units
-            .filter((u) => u.active)
+          {pool
             .map((u) => (
               <label className="check-row" key={u.id}>
                 <input
@@ -1613,7 +1691,12 @@ function NewPeriod({
                 {u.code} · {u.name}
               </label>
             ))}
-          {!units.length && <p>Hãy tạo đơn vị trước khi tạo kỳ.</p>}
+          {!pool.length && (
+            <p>
+              Chưa có đơn vị {form.kind === "WEEK" ? "cấp phòng" : "xã phường"} đang
+              hoạt động. Hãy tạo đơn vị trước khi tạo kỳ.
+            </p>
+          )}
         </div>
         <p className="muted">
           Thời gian theo giờ Việt Nam. Sau hạn đúng giờ và trước khóa vẫn nhận,

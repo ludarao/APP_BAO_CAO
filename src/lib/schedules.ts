@@ -1,8 +1,10 @@
 import { db } from "./db";
-import { REPORT_KIND, formatDay } from "./forms";
+import { formatDay } from "./forms";
+import { families, familyOfKind } from "./form-def";
 import { activeForm } from "./form-store";
 import { plannedPeriods, type ScheduleRule } from "./schedule-calendar";
 import { randomUUID } from "node:crypto";
+export const SCHEDULE_KINDS = ["MONTH", "WEEK"];
 export async function syncSchedules(
   now = new Date(),
   updateOpen = false,
@@ -12,7 +14,7 @@ export async function syncSchedules(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(701029)`;
       const [rules, existing] = await Promise.all([
-        tx.reportingSchedule.findMany({ where: { kind: REPORT_KIND } }),
+        tx.reportingSchedule.findMany({ where: { kind: { in: SCHEDULE_KINDS } } }),
         tx.period.findMany({
           where: { startAt: { gte: new Date(now.getTime() - 400 * 86400000) } },
         }),
@@ -79,31 +81,40 @@ export async function syncSchedules(
             created++;
           }
         }
-      const form = await activeForm(tx);
-      if (creations.length) {
-        await tx.period.createMany({
-          data: creations.map((plan) => ({
-            ...plan,
-            formVersion: form.version,
-            formSnapshot: form.def,
-          })),
+      let upgradedCount = 0,
+        enrolled = 0;
+      for (const family of Object.keys(families) as (keyof typeof families)[]) {
+        const kind = families[family].kind;
+        const form = await activeForm(tx, family);
+        const mine = creations.filter((p) => familyOfKind(p.kind) === family);
+        if (mine.length)
+          await tx.period.createMany({
+            data: mine.map((plan) => ({
+              ...plan,
+              formVersion: form.version,
+              formSnapshot: form.def,
+            })),
+          });
+        // Kỳ cũ chưa có báo cáo nào được chuyển sang biểu hiện hành để đơn vị nhập được.
+        const upgraded = await tx.period.updateMany({
+          where: {
+            kind,
+            formVersion: { lt: form.version },
+            assignments: { none: { report: { isNot: null } } },
+          },
+          data: { formVersion: form.version, formSnapshot: form.def },
         });
+        upgradedCount += upgraded.count;
+        // Kỳ tháng giao cho xã phường, kỳ tuần giao cho cấp phòng.
+        enrolled +=
+          await tx.$executeRaw`INSERT INTO "Assignment" ("id", "unitId", "periodId")
+          SELECT gen_random_uuid()::text, u."id", p."id" FROM "Unit" u CROSS JOIN "Period" p
+          WHERE u."active" = true AND u."tier" = ${family} AND p."autoKey" IS NOT NULL
+          AND p."dueAt" >= ${now} AND p."kind" = ${kind}
+          AND NOT EXISTS (SELECT 1 FROM "Assignment" a WHERE a."unitId" = u."id" AND a."periodId" = p."id")
+          ON CONFLICT ("unitId", "periodId") DO NOTHING`;
       }
-      // Kỳ cũ chưa có báo cáo nào được chuyển sang biểu hiện hành để đơn vị nhập được.
-      const upgraded = await tx.period.updateMany({
-        where: {
-          formVersion: { lt: form.version },
-          assignments: { none: { report: { isNot: null } } },
-        },
-        data: { formVersion: form.version, formSnapshot: form.def },
-      });
-      const enrolled =
-        await tx.$executeRaw`INSERT INTO "Assignment" ("id", "unitId", "periodId")
-        SELECT gen_random_uuid()::text, u."id", p."id" FROM "Unit" u CROSS JOIN "Period" p
-        WHERE u."active" = true AND p."autoKey" IS NOT NULL AND p."dueAt" >= ${now}
-        AND p."kind" = ${REPORT_KIND}
-        AND NOT EXISTS (SELECT 1 FROM "Assignment" a WHERE a."unitId" = u."id" AND a."periodId" = p."id")
-        ON CONFLICT ("unitId", "periodId") DO NOTHING`;
+      const upgraded = { count: upgradedCount };
       if (created || updated || upgraded.count)
         await tx.audit.create({
           data: {

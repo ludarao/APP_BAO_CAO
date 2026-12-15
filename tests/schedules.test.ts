@@ -19,7 +19,7 @@ const rule: ScheduleRule = {
 };
 describe("Lịch theo giờ Việt Nam", () => {
   it("tuần trước đầy đủ, mở đúng thứ Hai lúc 08h VN", () => {
-    const p = plannedPeriods(rule, now)[0];
+    const p = plannedPeriods({ ...rule, dataEndDay: 7 }, now)[0];
     expect(p.startAt.toISOString()).toBe("2026-10-25T17:00:00.000Z");
     expect(p.endAt.toISOString()).toBe("2026-11-01T16:59:59.999Z");
     expect(p.opensAt.toISOString()).toBe("2026-11-02T01:00:00.000Z");
@@ -29,7 +29,7 @@ describe("Lịch theo giờ Việt Nam", () => {
     const d = new Date("2026-12-28T00:00:00Z");
     const r = { ...rule, effectiveFrom: d };
     expect(
-      plannedPeriods(r, d).find((p) =>
+      plannedPeriods({ ...r, dataEndDay: 7 }, d).find((p) =>
         p.startAt.toISOString().startsWith("2026-12-27"),
       )?.title,
     ).toBe("Báo cáo tuần 28/12/2026–3/1/2027");
@@ -138,5 +138,40 @@ describe("Khoảng số liệu kỳ tháng", () => {
     expect(ok({ dataStartDay: 15, dataEndDay: 20, dataEndInOpenMonth: true })).toBe(false);
     expect(ok({ dataStartDay: 15, dataEndDay: 12, dataEndInOpenMonth: true })).toBe(false);
     expect(ok({ dataStartDay: 15, dataEndDay: 9, dataEndInOpenMonth: true })).toBe(true);
+  });
+});
+
+describe("Kỳ tuần cấp phòng", () => {
+  const week: ScheduleRule = {
+    ...rule,
+    openingDay: 5,
+    dataEndDay: 5,
+    closeAfterDays: 2,
+    effectiveFrom: new Date("2026-01-01T00:00:00Z"),
+  };
+  const at = new Date("2026-12-15T03:00:00Z");
+  it("số liệu thứ Bảy → hết thứ Sáu, mở nhập ngay thứ Sáu", () => {
+    const p = plannedPeriods(week, at).find((x) => x.autoKey === "WEEK:2026-12-12")!;
+    expect(p.title).toBe("Báo cáo tuần 12/12–18/12/2026");
+    expect(p.startAt.toISOString()).toBe("2026-12-11T17:00:00.000Z");
+    expect(p.endAt.toISOString()).toBe("2026-12-18T16:59:59.999Z");
+    expect(p.opensAt.toISOString()).toBe("2026-12-18T01:00:00.000Z");
+    expect(p.closesAt.toISOString()).toBe("2026-12-20T10:00:00.000Z");
+  });
+  it("các tuần nối liền, không trùng, không hở", () => {
+    const list = plannedPeriods(week, at);
+    for (let i = 1; i < list.length; i++)
+      expect(list[i].startAt.getTime()).toBe(list[i - 1].endAt.getTime() + 1);
+    expect(list.length).toBeGreaterThan(50);
+  });
+  it("mở cổng thứ Hai sau ngày chốt thứ Sáu", () => {
+    const p = plannedPeriods({ ...week, openingDay: 1 }, at).find(
+      (x) => x.autoKey === "WEEK:2026-12-12",
+    )!;
+    expect(p.opensAt.toISOString()).toBe("2026-12-21T01:00:00.000Z");
+  });
+  it("lịch tuần không bị chặn bởi quy tắc khoảng số liệu của tháng", () => {
+    expect(scheduleSchema.safeParse({ ...week, dataStartDay: 20 }).success).toBe(true);
+    expect(scheduleSchema.safeParse({ ...week, dataEndDay: 8 }).success).toBe(false);
   });
 });

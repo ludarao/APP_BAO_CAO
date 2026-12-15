@@ -10,6 +10,8 @@ export const unitRowSchema = z.object({
   group: z.string().trim().max(100).default("Đơn vị trực thuộc"),
   parentCode: z.string().trim().max(50).default(""),
   scope: z.enum(["DIRECT", "INCLUDES_CHILDREN"]).default("DIRECT"),
+  /** Bỏ trống khi nhập Excel: giữ cấp hiện có, đơn vị mới là xã phường. */
+  tier: z.enum(["COMMUNE", "DEPARTMENT"]).optional(),
   username: z
     .string()
     .trim()
@@ -31,7 +33,7 @@ export const unitRowSchema = z.object({
 export const periodSchema = z
   .object({
     title: z.string().trim().min(3).max(150),
-    kind: z.literal("MONTH", { error: "Chỉ tạo được kỳ báo cáo tháng." }),
+    kind: z.enum(["MONTH", "WEEK"], { error: "Chỉ tạo được kỳ tháng (xã phường) hoặc kỳ tuần (cấp phòng)." }),
     startAt: z.iso.datetime(),
     endAt: z.iso.datetime(),
     opensAt: z.iso.datetime(),

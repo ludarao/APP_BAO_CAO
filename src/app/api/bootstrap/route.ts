@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { endpoint } from "@/lib/http";
 import { periodPriority } from "@/lib/schedule-calendar";
-import { REPORT_KIND } from "@/lib/forms";
+import { families, type Family } from "@/lib/form-def";
+import { SCHEDULE_KINDS } from "@/lib/schedules";
 export const dynamic = "force-dynamic";
 export const GET = endpoint(async (req) => {
   const user = await requireUser(false, true);
@@ -18,7 +19,7 @@ export const GET = endpoint(async (req) => {
   if (user.role === "ADMIN") {
     const periods = periodPriority(
       await db().period.findMany({
-        where: { kind: REPORT_KIND },
+        where: { kind: { in: SCHEDULE_KINDS } },
         orderBy: { startAt: "desc" },
         take: 250,
         omit: { formSnapshot: true },
@@ -76,7 +77,8 @@ export const GET = endpoint(async (req) => {
   const assignments = await db().assignment.findMany({
       where: {
         unitId: user.unitId!,
-        period: { kind: REPORT_KIND },
+        // Xã phường chỉ thấy kỳ tháng, cấp phòng chỉ thấy kỳ tuần.
+        period: { kind: families[(user.unit?.tier as Family) || "COMMUNE"]?.kind ?? "MONTH" },
         OR: [
           {
             period: { opensAt: { lte: new Date(Date.now() + 45 * 86400000) } },

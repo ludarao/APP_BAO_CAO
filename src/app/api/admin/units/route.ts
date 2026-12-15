@@ -85,8 +85,10 @@ export const POST = endpoint(async (req) => {
           await tx.unit.update({
             where: { id: old.id },
             // Mẫu chỉ có mã, tên, tài khoản, mật khẩu: giữ nguyên nhóm, cấp trên, phạm vi.
-            data: { name: row.name },
+            // Cấp đơn vị chỉ đổi khi form thêm đơn vị gửi kèm.
+            data: { name: row.name, ...(row.tier ? { tier: row.tier } : {}) },
           });
+          if (row.tier && row.tier !== old.tier) createdIds.push(old.id);
           updated++;
         } else {
           if (!account)
@@ -101,6 +103,7 @@ export const POST = endpoint(async (req) => {
               group: row.group,
               parentCode: row.parentCode || null,
               scope: row.scope,
+              tier: row.tier ?? "COMMUNE",
               users: {
                 create: {
                   username: account.username,
@@ -115,18 +118,19 @@ export const POST = endpoint(async (req) => {
         }
       }
       if (createdIds.length) {
-        const periods = await tx.period.findMany({
-          where: { autoKey: { not: null }, dueAt: { gte: new Date() } },
-          select: { id: true },
-        });
-        const assignments = periods.flatMap((period) =>
-          createdIds.map((unitId) => ({ periodId: period.id, unitId })),
-        );
-        for (let i = 0; i < assignments.length; i += 5000)
-          await tx.assignment.createMany({
-            data: assignments.slice(i, i + 5000),
-            skipDuplicates: true,
-          });
+        const now = new Date();
+        // Đổi cấp: bỏ các kỳ chưa nhập của cấp cũ, rồi giao các kỳ tự động sắp tới đúng cấp
+        // (xã phường nhận kỳ tháng, cấp phòng nhận kỳ tuần).
+        await tx.$executeRaw`DELETE FROM "Assignment" a USING "Unit" u, "Period" p
+          WHERE a."unitId" = u."id" AND a."periodId" = p."id" AND u."id" = ANY(${createdIds})
+          AND p."dueAt" >= ${now}
+          AND p."kind" <> (CASE WHEN u."tier" = 'DEPARTMENT' THEN 'WEEK' ELSE 'MONTH' END)
+          AND NOT EXISTS (SELECT 1 FROM "Report" r WHERE r."assignmentId" = a."id")`;
+        await tx.$executeRaw`INSERT INTO "Assignment" ("id", "unitId", "periodId")
+          SELECT gen_random_uuid()::text, u."id", p."id" FROM "Unit" u CROSS JOIN "Period" p
+          WHERE u."id" = ANY(${createdIds}) AND p."autoKey" IS NOT NULL AND p."dueAt" >= ${now}
+          AND p."kind" = (CASE WHEN u."tier" = 'DEPARTMENT' THEN 'WEEK' ELSE 'MONTH' END)
+          ON CONFLICT ("unitId", "periodId") DO NOTHING`;
       }
       await tx.audit.create({
         data: {
