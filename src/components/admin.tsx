@@ -4,7 +4,9 @@ import {
   ArrowDownToLine,
   ArrowRight,
   Building2,
+  CalendarClock,
   CalendarDays,
+  ChevronDown,
   CheckCheck,
   Clock3,
   ClipboardList,
@@ -77,6 +79,8 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     assignments = data.assignments || [];
   const period = periods.find((p) => p.id === data.selectedId);
   const [periodKind, setPeriodKind] = useState<"WEEK" | "MONTH">("MONTH");
+  // Hai thẻ lịch tự động chỉ hiện khi bấm nút, để không che danh sách kỳ.
+  const [showSchedules, setShowSchedules] = useState(false);
   const [search, setSearch] = useState(""),
     [group, setGroup] = useState(""),
     [status, setStatus] = useState(""),
@@ -264,10 +268,22 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
               </button>
             </>
           ) : tab === "periods" ? (
-            <button className="button" onClick={() => setModal("period")}>
-              <Plus size={17} />
-              Tạo kỳ báo cáo
-            </button>
+            <>
+              <button
+                className={`button secondary schedule-toggle ${showSchedules ? "active" : ""}`}
+                aria-expanded={showSchedules}
+                aria-controls="schedule-panel"
+                onClick={() => setShowSchedules((x) => !x)}
+              >
+                <CalendarClock size={16} />
+                Lịch tự động
+                <ChevronDown size={15} className="chev" />
+              </button>
+              <button className="button" onClick={() => setModal("period")}>
+                <Plus size={17} />
+                Tạo kỳ báo cáo
+              </button>
+            </>
           ) : tab !== "audit" ? (
             <button
               className="button"
@@ -816,11 +832,26 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
           </div>
         </section>
       )}
-      {tab === "periods" && (
-        <ScheduleSettings
-          notify={notify}
-          done={() => refresh(data.selectedId)}
-        />
+      {tab === "periods" && showSchedules && (
+        <div id="schedule-panel" className="schedule-panel">
+          <div className="schedule-panel-head">
+            <div>
+              <h2>Lịch báo cáo tự động</h2>
+              <p>Cấp phòng giao kỳ tuần, xã phường giao kỳ tháng. Lưu riêng từng lịch.</p>
+            </div>
+            <button
+              className="button secondary"
+              onClick={() => setShowSchedules(false)}
+            >
+              <XCircle size={16} />
+              Đóng
+            </button>
+          </div>
+          <ScheduleSettings
+            notify={notify}
+            done={() => refresh(data.selectedId)}
+          />
+        </div>
       )}
       {tab === "periods" && (
         <div className="pf-tabs period-kind-tabs two" role="tablist">

@@ -50,7 +50,7 @@ export default function ScheduleSettings({
         <ScheduleCard
           key={kind}
           kind={kind}
-          initial={rules.find((r) => r.kind === kind) ?? defaults[kind]}
+          initial={normalize(kind, rules.find((r) => r.kind === kind))}
           notify={notify}
           done={done}
         />
@@ -59,6 +59,13 @@ export default function ScheduleSettings({
   );
 }
 
+/** Dòng lịch tuần còn từ thời app có nhiều loại kỳ mang ngày chốt 31: dùng mặc định thứ Sáu. */
+function normalize(kind: Kind, row?: ScheduleRule): ScheduleRule {
+  if (!row) return defaults[kind];
+  if (kind === "WEEK" && ((row.dataEndDay ?? 5) > 7 || row.openingDay > 7))
+    return { ...defaults.WEEK, enabled: row.enabled };
+  return row;
+}
 function ScheduleCard({
   kind,
   initial,
