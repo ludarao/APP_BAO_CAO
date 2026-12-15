@@ -387,21 +387,25 @@ export const familyOfKind = (kind: string): Family =>
   kind === "WEEK" ? "DEPARTMENT" : "COMMUNE";
 export const tierOfFamily = (family: Family) => family;
 
-/** Các dịch vụ công dùng chung mã giữa hai biểu, để biểu đầu ra cộng được cả hai cấp. */
+/**
+ * Các dòng của biểu dịch vụ công (A24:L48). `source` là mã chỉ tiêu cung cấp số trực tuyến,
+ * theo ghi chú trong sheet: (10) là dòng 10 của bảng nhập cấp phòng… Dòng không có nguồn để 0.
+ * Mã nguồn trùng với biểu xã phường nên toàn tỉnh cộng được cả hai cấp.
+ */
 export const dvcServices = [
-  { id: "tt_tbut", group: "TT", label: "Cấp giấy phép sử dụng thiết bị phát tín hiệu của xe được quyền ưu tiên", level: "Cục, Tỉnh" },
-  { id: "tt_ld", group: "TT", label: "Đăng ký, cấp biển số xe lần đầu đối với xe sản xuất, lắp ráp trong nước", level: "Cục, Tỉnh, Xã" },
-  { id: "tt_nk", group: "TT", label: "Đăng ký, cấp biển số xe lần đầu đối với xe nhập khẩu", level: "Cục, Tỉnh, Xã" },
-  { id: "tt_caplai", group: "TT", label: "Cấp lại chứng nhận đăng ký xe, biển số xe", level: "Cục, Tỉnh, Xã" },
-  { id: "tt_tamthoi", group: "TT", label: "Đăng ký xe tạm thời", level: "Cục, Tỉnh, Xã" },
-  { id: "tt_thuhoi", group: "TT", label: "Thu hồi chứng nhận đăng ký xe, biển số xe", level: "Cục, Tỉnh, Xã" },
-  { id: "tt_nopphat", group: "TT", label: "Nộp phạt vi phạm hành chính trong lĩnh vực giao thông", level: "Cục, Tỉnh, Xã" },
-  { id: "dvc_127", group: "MP", label: "Đăng ký, cấp biển số xe lần đầu", level: "Cục, Tỉnh, Xã" },
-  { id: "dvc_128", group: "MP", label: "Đăng ký sang tên, di chuyển xe", level: "Cục, Tỉnh, Xã" },
-  { id: "dvc_129", group: "MP", label: "Cấp đổi chứng nhận đăng ký xe, biển số xe", level: "Cục, Tỉnh, Xã" },
-  { id: "dvc_131", group: "MP", label: "Cấp lại chứng nhận đăng ký xe, biển số xe", level: "Cục, Tỉnh, Xã" },
-  { id: "dvc_133", group: "MP", label: "Đăng ký xe tạm thời", level: "Cục, Tỉnh, Xã" },
-  { id: "dvc_135", group: "MP", label: "Thu hồi giấy chứng nhận đăng ký xe, biển số xe", level: "Cục, Tỉnh, Xã" },
+  { group: "TT", label: "Cấp giấy phép sử dụng thiết bị phát tín hiệu của xe được quyền ưu tiên", ref: "10", source: "tt_tbut", level: "Cục, Tỉnh" },
+  { group: "TT", label: "Đăng ký, cấp biển số xe lần đầu đối với xe sản xuất, lắp ráp trong nước", ref: "11", source: "tt_ld", level: "Cục, Tỉnh, Xã" },
+  { group: "TT", label: "Đăng ký, cấp biển số xe lần đầu đối với xe nhập khẩu", ref: "12", source: "tt_nk", level: "Cục, Tỉnh, Xã" },
+  { group: "TT", label: "Cấp lại chứng nhận đăng ký xe, biển số xe", ref: "", source: null, level: "Cục, Tỉnh, Xã" },
+  { group: "TT", label: "Đăng ký xe tạm thời", ref: "", source: null, level: "Cục, Tỉnh, Xã" },
+  { group: "TT", label: "Thu hồi chứng nhận đăng ký xe, biển số xe", ref: "", source: null, level: "Cục, Tỉnh, Xã" },
+  { group: "TT", label: "Nộp phạt vi phạm hành chính trong lĩnh vực giao thông", ref: "28", source: "xp_vu", level: "Cục, Tỉnh, Xã" },
+  { group: "MP", label: "Đăng ký, cấp biển số xe lần đầu", ref: "14", source: "dvc_127", level: "Cục, Tỉnh, Xã" },
+  { group: "MP", label: "Đăng ký sang tên, di chuyển xe", ref: "15", source: "dvc_128", level: "Cục, Tỉnh, Xã" },
+  { group: "MP", label: "Cấp đổi chứng nhận đăng ký xe, biển số xe", ref: "16", source: "dvc_129", level: "Cục, Tỉnh, Xã" },
+  { group: "MP", label: "Cấp lại chứng nhận đăng ký xe, biển số xe", ref: "17", source: "dvc_131", level: "Cục, Tỉnh, Xã" },
+  { group: "MP", label: "Đăng ký xe tạm thời", ref: "18", source: "dvc_133", level: "Cục, Tỉnh, Xã" },
+  { group: "MP", label: "Thu hồi giấy chứng nhận đăng ký xe, biển số xe", ref: "19", source: "dvc_135", level: "Cục, Tỉnh, Xã" },
 ] as const;
 
 const v = (id: string, section: string, label: string, extra: Partial<FormRow> = {}): FormRow => ({
@@ -411,79 +415,63 @@ const sumRow = (id: string, section: string, label: string, of: string[], extra:
   v(id, section, label, { calc: { type: "sum", of }, ...extra });
 const ratioRow = (id: string, section: string, label: string, num: string, den: string, extra: Partial<FormRow> = {}): FormRow =>
   v(id, section, label, { calc: { type: "ratio", num, den }, ...extra });
-const ttIds = dvcServices.filter((x) => x.group === "TT").map((x) => x.id);
-const mpIds = dvcServices.filter((x) => x.group === "MP").map((x) => x.id);
 
-/** Biểu tuần của cấp phòng theo bảng nhập A59:E109; mọi dòng chia theo 4 loại xe. */
+/** Biểu tuần của cấp phòng đúng theo bảng nhập A59:E109 (số thứ tự như sheet); mọi dòng chia theo 4 loại xe. */
 export const departmentForm: FormDef = {
   title: "Biểu báo cáo tuần cấp phòng",
   sections: [
-    { id: "tiepnhan", name: "Tiếp nhận hồ sơ", description: "Hồ sơ tiếp nhận trong tuần và lệ phí" },
-    { id: "dvc", name: "Dịch vụ công và số hóa", description: "Toàn trình, một phần, trực tiếp, số hóa và đánh giá VNeID" },
+    { id: "tiepnhan", name: "Tiếp nhận hồ sơ" },
+    { id: "dvc", name: "Dịch vụ công và số hóa" },
     { id: "nghiepvu", name: "Công tác nghiệp vụ" },
     { id: "dangkiem", name: "Công tác đăng kiểm" },
     { id: "cchc", name: "Công tác cải cách hành chính" },
-    { id: "tiendo", name: "Dịch vụ công: trực tiếp và tiến độ giải quyết", description: "Nhập một số chung cho cả đơn vị; dùng cho biểu dịch vụ công" },
   ],
   rows: [
-    sumRow("tn_total", "tiepnhan", "Tổng hồ sơ tiếp nhận trong tuần", ["dkm", "sangten", "thuhoi", "capdoi"], { short: "Tổng HS", hint: "Đăng ký mới + Sang tên + Thu hồi + Cấp đổi, cấp lại", role: "total" }),
-    v("dkm", "tiepnhan", "Đăng ký mới", { short: "ĐKM", hint: "Bao gồm hồ sơ toàn trình + hồ sơ 1 phần", role: "recordPart" }),
-    v("sangten", "tiepnhan", "Sang tên", { role: "recordPart" }),
-    v("thuhoi", "tiepnhan", "Thu hồi đăng ký, biển số", { short: "Thu hồi", role: "recordPart" }),
-    v("capdoi", "tiepnhan", "Cấp đổi, cấp lại đăng ký, biển số", { short: "Cấp đổi/lại", role: "recordPart" }),
-    v("bien_xanh", "tiepnhan", "Cấp biển số xanh", { short: "Biển xanh" }),
-    v("bien_nv", "tiepnhan", "Cấp biển số nghiệp vụ", { short: "Biển NV" }),
-    v("vuong_gui", "tiepnhan", "Hồ sơ vướng gửi C08", { short: "Vướng gửi C08" }),
-    v("vuong_gq", "tiepnhan", "Hồ sơ vướng đã giải quyết", { short: "Vướng đã GQ" }),
-    v("vnetraffic", "tiepnhan", "Hướng dẫn cài đặt VNeTraffic", { short: "VNeTraffic" }),
-    v("lephi_tt", "tiepnhan", "Tiền DVC toàn trình", { short: "Tiền toàn trình", unit: "money" }),
-    v("lephi_tp", "tiepnhan", "Tiền hồ sơ 1 phần + trực tiếp", { short: "Tiền 1 phần", unit: "money" }),
-    sumRow("lephi", "tiepnhan", "Tổng tiền", ["lephi_tt", "lephi_tp"], { short: "Lệ phí", role: "fee" }),
-    v("tt_tbut", "dvc", "Toàn trình: cấp giấy phép thiết bị phát tín hiệu xe ưu tiên", { short: "TT thiết bị ưu tiên" }),
-    v("tt_ld", "dvc", "Toàn trình: xe lắp ráp trong nước", { short: "TT lắp ráp" }),
-    v("tt_nk", "dvc", "Toàn trình: xe nhập khẩu", { short: "TT nhập khẩu" }),
-    v("tt_caplai", "dvc", "Toàn trình: cấp lại chứng nhận đăng ký, biển số", { short: "TT cấp lại" }),
-    v("tt_tamthoi", "dvc", "Toàn trình: đăng ký xe tạm thời", { short: "TT tạm thời" }),
-    v("tt_thuhoi", "dvc", "Toàn trình: thu hồi chứng nhận đăng ký, biển số", { short: "TT thu hồi" }),
-    v("tt_nopphat", "dvc", "Toàn trình: nộp phạt vi phạm hành chính", { short: "TT nộp phạt" }),
-    sumRow("tt_total", "dvc", "Tổng hồ sơ tiếp nhận dịch vụ công toàn trình", ttIds, { short: "Toàn trình" }),
-    v("dvc_127", "dvc", "Một phần: đăng ký cấp biển số lần đầu", { short: "1P lần đầu" }),
-    v("dvc_128", "dvc", "Một phần: đăng ký sang tên, di chuyển xe", { short: "1P sang tên" }),
-    v("dvc_129", "dvc", "Một phần: cấp đổi chứng nhận đăng ký, biển số", { short: "1P cấp đổi" }),
-    v("dvc_131", "dvc", "Một phần: cấp lại chứng nhận đăng ký, biển số", { short: "1P cấp lại" }),
-    v("dvc_133", "dvc", "Một phần: đăng ký xe tạm thời", { short: "1P tạm thời" }),
-    v("dvc_135", "dvc", "Một phần: thu hồi giấy chứng nhận đăng ký, biển số", { short: "1P thu hồi" }),
-    sumRow("mp_total", "dvc", "Tổng hồ sơ tiếp nhận dịch vụ công một phần", mpIds, { short: "Một phần" }),
-    sumRow("dvc_total", "dvc", "Tổng số hồ sơ DVC", ["tt_total", "mp_total"], { short: "Tổng DVC", role: "dvcTotal" }),
-    v("tructiep", "dvc", "Hồ sơ tiếp nhận trực tiếp", { short: "Trực tiếp" }),
-    ratioRow("dvc_rate", "dvc", "Tỷ lệ tiếp nhận DVC / tổng tiếp nhận", "dvc_total", "tn_total", { short: "Tỷ lệ DVC", role: "dvcRate" }),
-    v("sohoa", "dvc", "Hồ sơ đã số hóa", { short: "Số hóa" }),
-    ratioRow("sohoa_rate", "dvc", "Tỷ lệ hồ sơ đã số hóa / hồ sơ phát sinh cùng kỳ", "sohoa", "tn_total", { short: "Tỷ lệ số hóa" }),
-    v("vneid", "dvc", "Hồ sơ được đánh giá trên VNeID", { short: "VNeID" }),
-    ratioRow("vneid_rate", "dvc", "Tỷ lệ hồ sơ được đánh giá trên VNeID / hồ sơ DVC", "vneid", "dvc_total", { short: "Tỷ lệ VNeID", role: "vneidRate" }),
-    v("buuchinh", "dvc", "Hồ sơ đã chuyển trả kết quả qua bưu chính", { short: "Bưu chính" }),
-    v("xp_vu", "nghiepvu", "Lập biên bản vi phạm hành chính (vụ)", { short: "XP · Vụ", role: "penaltyCount" }),
-    v("xp_tien", "nghiepvu", "Tiền phạt theo quyết định", { short: "XP · Tiền", unit: "money", role: "penaltyMoney" }),
-    v("tracuu", "nghiepvu", "Tiếp nhận / tra cứu, xác minh", { short: "Tra cứu" }),
-    v("trungcau", "nghiepvu", "Trưng cầu giám định", { short: "Trưng cầu" }),
-    v("trungcau_bd", "nghiepvu", "Hồ sơ trưng cầu bảo đảm / nguyên thủy", { short: "TC bảo đảm" }),
-    v("chuyen_cqdt", "nghiepvu", "Hồ sơ đã chuyển cơ quan điều tra", { short: "Chuyển CQĐT" }),
-    v("cqdt_tien", "nghiepvu", "Tiền phạt theo quyết định (hồ sơ chuyển cơ quan điều tra)", { short: "Tiền phạt CQĐT", unit: "money" }),
-    v("dongso", "nghiepvu", "Đóng số máy / đóng số khung", { short: "Đóng số" }),
-    v("dk_bo", "dangkiem", "Công tác đăng kiểm phương tiện đường bộ", { short: "ĐK đường bộ" }),
-    v("dk_thuy", "dangkiem", "Công tác đăng kiểm phương tiện đường thủy", { short: "ĐK đường thủy" }),
-    v("pakn_tn", "cchc", "Phản ánh, kiến nghị đã tiếp nhận", { short: "PAKN tiếp nhận" }),
-    v("pakn_gq", "cchc", "Phản ánh, kiến nghị đã giải quyết", { short: "PAKN đã GQ" }),
-    v("pakn_cho", "cchc", "Phản ánh, kiến nghị còn chờ", { short: "PAKN còn chờ" }),
-    v("tuyentruyen", "cchc", "Công tác tuyên truyền (viết / đăng bài)", { short: "Tuyên truyền" }),
-    ...dvcServices.flatMap((x, i) => {
-      const n = `${x.group === "TT" ? "Toàn trình" : "Một phần"} ${i < 7 ? i + 1 : i - 6}`;
-      return [
-        { id: `${x.id}_tructiep`, section: "tiendo", label: `${n} · ${x.label}: tiếp nhận trực tiếp`, short: `${n} · trực tiếp`, unit: "count", scope: "unit" },
-        { id: `${x.id}_tronghan`, section: "tiendo", label: `${n} · ${x.label}: giải quyết trong hạn`, short: `${n} · trong hạn`, unit: "count", scope: "unit" },
-        { id: `${x.id}_quahan`, section: "tiendo", label: `${n} · ${x.label}: giải quyết quá hạn`, short: `${n} · quá hạn`, unit: "count", scope: "unit" },
-      ] as FormRow[];
-    }),
+    sumRow("tn_total", "tiepnhan", "I. Tổng hồ sơ tiếp nhận trong tuần", ["dkm", "sangten", "thuhoi", "capdoi"], { short: "Tổng HS", hint: "(1) + (2) + (3) + (4)", role: "total" }),
+    v("dkm", "tiepnhan", "1. Đăng ký mới (bao gồm hồ sơ TT + hồ sơ 1 phần)", { short: "ĐKM", role: "recordPart" }),
+    v("sangten", "tiepnhan", "2. Sang tên (hồ sơ)", { short: "Sang tên", role: "recordPart" }),
+    v("thuhoi", "tiepnhan", "3. Thu hồi đăng ký, biển số (hồ sơ)", { short: "Thu hồi", role: "recordPart" }),
+    v("capdoi", "tiepnhan", "4. Cấp đổi, cấp lại đăng ký, biển số (hồ sơ)", { short: "Cấp đổi/lại", role: "recordPart" }),
+    v("bien_xanh", "tiepnhan", "5. Cấp biển số XANH", { short: "Biển xanh" }),
+    v("bien_nv", "tiepnhan", "6. Cấp biển số Nghiệp vụ", { short: "Biển NV" }),
+    v("vuong", "tiepnhan", "7. Hồ sơ vướng gửi C08 / đã giải quyết", { short: "HS vướng" }),
+    v("vnetraffic", "tiepnhan", "8. Hướng dẫn cài đặt VNeTraffic", { short: "VNeTraffic" }),
+    v("lephi_tt", "tiepnhan", "9. Tiền DVC toàn trình", { short: "Tiền toàn trình", unit: "money" }),
+    v("lephi_tp", "tiepnhan", "10. Tiền hồ sơ 1 phần + trực tiếp", { short: "Tiền 1 phần", unit: "money" }),
+    sumRow("lephi", "tiepnhan", "11. Tổng tiền", ["lephi_tt", "lephi_tp"], { short: "Lệ phí", hint: "(9) + (10)", role: "fee" }),
+    v("tt_tbut", "dvc", "10. Cấp giấy phép sử dụng thiết bị phát tín hiệu của xe quyền ưu tiên", { short: "Thiết bị ưu tiên" }),
+    v("tt_ld", "dvc", "11. Hồ sơ tiếp nhận dịch vụ công toàn trình xe lắp ráp trong nước", { short: "TT lắp ráp" }),
+    v("tt_nk", "dvc", "12. Hồ sơ tiếp nhận dịch vụ công toàn trình xe nhập khẩu", { short: "TT nhập khẩu" }),
+    sumRow("tt_total", "dvc", "13. Tổng hồ sơ tiếp nhận dịch vụ công toàn trình", ["tt_tbut", "tt_ld", "tt_nk"], { short: "Toàn trình", hint: "(10) + (11) + (12)" }),
+    v("dvc_127", "dvc", "14. Đăng ký cấp biển số lần đầu (1 phần)", { short: "1P lần đầu" }),
+    v("dvc_128", "dvc", "15. Đăng ký sang tên, di chuyển xe", { short: "1P sang tên" }),
+    v("dvc_129", "dvc", "16. Cấp đổi, cấp lại chứng nhận đăng ký, biển số xe", { short: "1P cấp đổi" }),
+    v("dvc_131", "dvc", "17. Cấp lại chứng nhận đăng ký, biển số xe", { short: "1P cấp lại" }),
+    v("dvc_133", "dvc", "18. Đăng ký xe tạm thời", { short: "1P tạm thời" }),
+    v("dvc_135", "dvc", "19. Thu hồi giấy chứng nhận đăng ký, biển số xe", { short: "1P thu hồi" }),
+    sumRow("mp_total", "dvc", "20. Tổng hồ sơ tiếp nhận dịch vụ công một phần", ["dvc_127", "dvc_128", "dvc_129", "dvc_131", "dvc_133", "dvc_135"], { short: "Một phần", hint: "(14) + … + (19)" }),
+    sumRow("dvc_total", "dvc", "II. Tổng số hồ sơ DVC", ["tt_total", "mp_total"], { short: "Tổng DVC", hint: "(13) + (20)", role: "dvcTotal" }),
+    v("tructiep", "dvc", "21. Hồ sơ tiếp nhận trực tiếp", { short: "Trực tiếp" }),
+    ratioRow("dvc_rate", "dvc", "22. Tỷ lệ tiếp nhận DVC / tổng tiếp nhận", "dvc_total", "tn_total", { short: "Tỷ lệ DVC", role: "dvcRate" }),
+    v("sohoa", "dvc", "23. Hồ sơ đã số hóa", { short: "Số hóa" }),
+    ratioRow("sohoa_rate", "dvc", "24. Tỷ lệ hồ sơ đã số hóa / hồ sơ phát sinh cùng kỳ", "sohoa", "tn_total", { short: "Tỷ lệ số hóa" }),
+    v("vneid", "dvc", "25. Hồ sơ được đánh giá trên VNeID", { short: "VNeID" }),
+    ratioRow("vneid_rate", "dvc", "26. Tỷ lệ hồ sơ được đánh giá trên VNeID / hồ sơ DVC", "vneid", "dvc_total", { short: "Tỷ lệ VNeID", role: "vneidRate" }),
+    v("buuchinh", "dvc", "27. Hồ sơ đã chuyển trả kết quả qua bưu chính", { short: "Bưu chính" }),
+    v("xp_vu", "nghiepvu", "28. Lập biên bản vi phạm hành chính (vụ)", { short: "XP · Vụ", role: "penaltyCount" }),
+    v("xp_tien", "nghiepvu", "29. Tiền phạt theo quyết định", { short: "XP · Tiền", unit: "money", role: "penaltyMoney" }),
+    v("tracuu", "nghiepvu", "30. Tiếp nhận / tra cứu, xác minh", { short: "Tra cứu" }),
+    v("trungcau", "nghiepvu", "31. Trưng cầu giám định", { short: "Trưng cầu" }),
+    v("trungcau_bd", "nghiepvu", "32. Hồ sơ trưng cầu bảo đảm / nguyên thủy", { short: "TC bảo đảm" }),
+    v("chuyen_cqdt", "nghiepvu", "33. Hồ sơ đã chuyển cơ quan điều tra", { short: "Chuyển CQĐT" }),
+    v("cqdt_tien", "nghiepvu", "34. Tiền phạt theo quyết định", { short: "Tiền phạt (34)", unit: "money" }),
+    v("dongso", "nghiepvu", "35. Đóng số máy / đóng số khung", { short: "Đóng số" }),
+    v("dk_bo", "dangkiem", "36. Công tác ĐĂNG KIỂM PT ĐƯỜNG BỘ", { short: "ĐK đường bộ" }),
+    v("dk_thuy", "dangkiem", "37. Công tác ĐĂNG KIỂM PT ĐƯỜNG THỦY", { short: "ĐK đường thủy" }),
+    v("pakn_tn", "cchc", "38. Phản ánh, kiến nghị đã tiếp nhận", { short: "PAKN tiếp nhận" }),
+    v("pakn_gq", "cchc", "39. Phản ánh, kiến nghị đã giải quyết", { short: "PAKN đã GQ" }),
+    v("pakn_cho", "cchc", "40. Phản ánh, kiến nghị còn chờ", { short: "PAKN còn chờ" }),
+    v("tuyentruyen", "cchc", "41. Công tác tuyên truyền (viết / đăng bài trên trang C08)", { short: "Tuyên truyền" }),
   ],
   rules: [
     { id: "dvc_le_total", left: "dvc_total", op: "lte", right: "tn_total", level: "warning", message: "Tổng hồ sơ DVC lớn hơn tổng tiếp nhận: tỷ lệ DVC sẽ vượt 100%." },
@@ -492,7 +480,8 @@ export const departmentForm: FormDef = {
     { id: "pakn_gq_le", left: "pakn_gq", op: "lte", right: "pakn_tn", level: "warning", message: "PAKN đã giải quyết lớn hơn PAKN đã tiếp nhận." },
   ],
 };
-export const DEPARTMENT_FORM_VERSION = 1;
+/** Bản 2: bỏ các ô trực tiếp / trong hạn / quá hạn, đúng bảng nhập A59:E109. */
+export const DEPARTMENT_FORM_VERSION = 2;
 export const builtinForm = (family: Family) =>
   family === "DEPARTMENT"
     ? { version: DEPARTMENT_FORM_VERSION, def: departmentForm }

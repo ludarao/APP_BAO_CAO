@@ -164,41 +164,27 @@ export function buildOutputs(input: {
     widths: [6, 48, 16, 22, 10],
   };
 
-  // Biểu 3
-  const svc = (id: string) => {
-    const online = sum(dept?.get(id) ?? null, commune?.get(id) ?? null);
-    const direct = dept?.get(`${id}_tructiep`) ?? null;
-    const inTime = dept?.get(`${id}_tronghan`) ?? null;
-    const overdue = dept?.get(`${id}_quahan`) ?? null;
-    return { online, direct, inTime, overdue };
-  };
-  type S = ReturnType<typeof svc>;
-  const add = (list: S[]): S => ({
-    online: sum(...list.map((x) => x.online)),
-    direct: sum(...list.map((x) => x.direct)),
-    inTime: sum(...list.map((x) => x.inTime)),
-    overdue: sum(...list.map((x) => x.overdue)),
-  });
-  const nums = (x: S): Cell[] => {
-    const total = sum(x.online, x.direct);
-    const done = sum(x.inTime, x.overdue);
-    return [total, x.online, x.direct, ratio(x.online, total), total == null && done == null ? null : (total ?? 0) - (done ?? 0), done, x.inTime, x.overdue];
-  };
-  const tt = dvcServices.filter((x) => x.group === "TT").map((x) => ({ ...x, s: svc(x.id) }));
-  const mp = dvcServices.filter((x) => x.group === "MP").map((x) => ({ ...x, s: svc(x.id) }));
-  const ttSum = add(tt.map((x) => x.s)),
-    mpSum = add(mp.map((x) => x.s)),
-    all = add([ttSum, mpSum]);
+  // Biểu 3: trực tuyến lấy từ dòng nguồn đã ghi chú; trực tiếp luôn 0, tổng = trực tuyến,
+  // tỷ lệ 100% khi có hồ sơ; các cột giải quyết (5)–(8) giữ theo mẫu: (6), (7), (8) = 0.
+  const online = (id: string | null) =>
+    id ? (sum(dept?.get(id) ?? null, commune?.get(id) ?? null) ?? 0) : 0;
+  const nums = (n: number): Cell[] => [n, n, 0, n > 0 ? 1 : "-", n, 0, 0, 0];
+  const label = (x: (typeof dvcServices)[number]) => (x.ref ? `${x.label} (${x.ref})` : x.label);
+  const tt = dvcServices.filter((x) => x.group === "TT").map((x) => ({ ...x, n: online(x.source) }));
+  const mp = dvcServices.filter((x) => x.group === "MP").map((x) => ({ ...x, n: online(x.source) }));
+  const ttSum = tt.reduce((a, x) => a + x.n, 0),
+    mpSum = mp.reduce((a, x) => a + x.n, 0),
+    all = ttSum + mpSum;
   const blank: Cell[] = Array(8).fill(null);
   const t3rows: Cell[][] = [
     ["", "Tổng cộng", "", "", ...nums(all)],
     ["", "(5) Lĩnh vực giao thông", "C08", "", ...nums(all)],
     ["A", "DỊCH VỤ CÔNG TOÀN TRÌNH", "", "", ...blank],
     ["VIII", "Lĩnh vực Giao thông", "", "", ...nums(ttSum)],
-    ...tt.map((x, i) => [i + 1, x.label, "C08", x.level, ...nums(x.s)]),
+    ...tt.map((x, i) => [i + 1, label(x), "C08", x.level, ...nums(x.n)]),
     ["B", "DỊCH VỤ CÔNG MỘT PHẦN", "", "", ...blank],
     ["VII", "Lĩnh vực Giao thông", "", "", ...nums(mpSum)],
-    ...mp.map((x, i) => [i + 1, x.label, "C08", x.level, ...nums(x.s)]),
+    ...mp.map((x, i) => [i + 1, label(x), "C08", x.level, ...nums(x.n)]),
     ["", "Tổng cộng toàn trình", "", "", ...nums(ttSum)],
     ["", "Tổng cộng một phần", "", "", ...nums(mpSum)],
   ];
