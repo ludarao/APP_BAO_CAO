@@ -6833,3 +6833,38 @@ tbody tr:hover {
 .output-table .out-b2 {
   max-width: 820px;
 }
+
+/* Nút mở hai thẻ lịch tự động ở trang Kỳ báo cáo */
+.schedule-toggle .chev {
+  transition: transform 0.15s ease;
+}
+.schedule-toggle.active {
+  border-color: var(--accent, #2f6fdc);
+  color: var(--accent, #2f6fdc);
+}
+.schedule-toggle.active .chev {
+  transform: rotate(180deg);
+}
+.schedule-panel {
+  margin-bottom: 18px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--bg);
+}
+.schedule-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.schedule-panel-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+.schedule-panel-head p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}

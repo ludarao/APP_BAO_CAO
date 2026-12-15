@@ -175,3 +175,19 @@ describe("Kỳ tuần cấp phòng", () => {
     expect(scheduleSchema.safeParse({ ...week, dataEndDay: 8 }).success).toBe(false);
   });
 });
+
+describe("Dòng lịch tuần cũ", () => {
+  it("ngày chốt 31 vẫn ra tuần chốt thứ Sáu, mở cổng ngay ngày chốt", () => {
+    const legacy: ScheduleRule = { ...rule, kind: "WEEK", dataEndDay: 31, openingDay: 1, closeAfterDays: 2, effectiveFrom: new Date("2026-01-01T00:00:00Z") };
+    const plans = plannedPeriods(legacy, new Date("2026-12-15T03:00:00Z"));
+    expect(plans.length).toBeGreaterThan(40);
+    for (const p of plans.slice(0, 5)) {
+      const end = new Date(p.endAt.getTime() + 7 * 3600_000);
+      expect(end.getUTCDay()).toBe(5);
+      // Mở 08:00 thứ Sáu, trước giờ chốt 23:59 cùng ngày.
+      expect(p.endAt.getTime() - p.opensAt.getTime()).toBeGreaterThan(0);
+      expect(p.endAt.getTime() - p.opensAt.getTime()).toBeLessThan(86400_000);
+    }
+  });
+});
+

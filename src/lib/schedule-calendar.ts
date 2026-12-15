@@ -128,12 +128,16 @@ export const weekdays = ["", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm",
  * đầu tiên kể từ ngày chốt (trùng ngày chốt thì mở ngay hôm đó).
  */
 function weekPeriods(rule: ScheduleRule, now: Date, horizonDays: number) {
-  const endDow = rule.dataEndDay ?? 5;
+  // Dòng lịch cũ có ngày chốt ngoài 1–7: dùng mặc định, chốt thứ Sáu và mở cổng ngay ngày chốt.
+  const raw = rule.dataEndDay ?? 5;
+  const legacy = raw < 1 || raw > 7 || rule.openingDay < 1 || rule.openingDay > 7;
+  const endDow = legacy ? 5 : raw;
+  const openDow = legacy ? endDow : rule.openingDay;
   const d = new Date(now.getTime() + VN);
   const today = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   const todayDow = ((new Date(today).getUTCDay() + 6) % 7) + 1;
   let end = today - ((todayDow - endDow + 7) % 7) * DAY - 7 * DAY;
-  const offset = (rule.openingDay - endDow + 7) % 7;
+  const offset = (openDow - endDow + 7) % 7;
   const limit = now.getTime() + horizonDays * DAY;
   const dm = (t: number) => {
     const x = new Date(t);
