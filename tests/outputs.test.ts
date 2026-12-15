@@ -14,8 +14,9 @@ const fill = (def: typeof defaultForm, v: Record<string, number>): Values =>
 describe("Biểu tuần cấp phòng", () => {
   it("hợp lệ và mọi dòng của bảng nhập chia theo 4 loại xe", () => {
     expect(validateForm(departmentForm)).toEqual([]);
-    const main = departmentForm.rows.filter((r) => r.section !== "tiendo");
-    expect(main.every((r) => r.scope === "vehicle")).toBe(true);
+    expect(departmentForm.rows.every((r) => r.scope === "vehicle")).toBe(true);
+    // Đúng các dòng của bảng nhập: I, 1–11, 10–20, II, 21–41.
+    expect(departmentForm.rows.length).toBe(45);
   });
 });
 
@@ -23,8 +24,7 @@ describe("Ba biểu đầu ra", () => {
   const dept = new Totals();
   dept.add(departmentForm, fill(departmentForm, {
     oto_dkm: 10, oto_sangten: 5, moto_dkm: 20, oto_tt_ld: 4, oto_dvc_127: 2,
-    moto_dvc_128: 6, oto_lephi_tt: 3_000_000, unit_tt_ld_tructiep: 1,
-    unit_tt_ld_tronghan: 3, unit_tt_ld_quahan: 1, oto_xp_vu: 2, oto_xp_tien: 1_500_000,
+    moto_dvc_128: 6, oto_lephi_tt: 3_000_000, oto_xp_vu: 2, oto_xp_tien: 1_500_000,
   }));
   dept.add(departmentForm, fill(departmentForm, { oto_dkm: 5 }));
   const commune = new Totals();
@@ -54,9 +54,13 @@ describe("Ba biểu đầu ra", () => {
     // Biểu 2: ô tô toàn tỉnh = 20 + 7 hồ sơ, DVC = 6 + 1.
     expect(b2.rows[0].slice(2)).toEqual([27, 7, 7 / 27]);
     expect(b2.rows[2].slice(2)).toEqual([20, 6, 6 / 20]);
-    // Biểu 3: lắp ráp trong nước trực tuyến 4 + 1, trực tiếp 1, giải quyết 3 + 1.
-    const lr = b3.rows.find((r) => String(r[1]).includes("lắp ráp trong nước"))!;
-    expect(lr.slice(4)).toEqual([6, 5, 1, 5 / 6, 2, 4, 3, 1]);
+    // Biểu 3: dòng (11) lắp ráp trong nước = 4 (cấp phòng) + 1 (xã); trực tiếp 0, tỷ lệ 100%.
+    const lr = b3.rows.find((r) => String(r[1]).includes("lắp ráp trong nước (11)"))!;
+    expect(lr.slice(4)).toEqual([5, 5, 0, 1, 5, 0, 0, 0]);
+    const tamthoi = b3.rows.find((r) => r[1] === "Đăng ký xe tạm thời")!;
+    expect(tamthoi.slice(4)).toEqual([0, 0, 0, "-", 0, 0, 0, 0]);
+    const sangten = b3.rows.find((r) => String(r[1]).includes("(15)"))!;
+    expect(sangten[5]).toBe(8); // 6 + 2
   });
 
   it("xã phường riêng: biểu 2 chỉ có dòng tính riêng PC08 trống", () => {
