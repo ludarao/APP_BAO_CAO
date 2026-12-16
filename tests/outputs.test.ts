@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   defaultForm,
   departmentForm,
+  canonicalValues,
+  formOfPeriod,
   validateForm,
   inputCells,
   type Values,
@@ -12,14 +14,43 @@ const fill = (def: typeof defaultForm, v: Record<string, number>): Values =>
   Object.fromEntries(inputCells(def).map((c) => [c.key, v[c.key] ?? 0]));
 
 describe("Biểu tuần cấp phòng", () => {
-  it("hợp lệ và mọi dòng của bảng nhập chia theo 4 loại xe", () => {
+  it("giữ bốn loại xe đến mục 27 và dùng một số chung cho mỗi mục 28–41", () => {
     expect(validateForm(departmentForm)).toEqual([]);
-    expect(departmentForm.rows.every((r) => r.scope === "vehicle")).toBe(true);
+    const inputsByRow = Map.groupBy(inputCells(departmentForm), ({ row }) => row.id);
+    for (const row of departmentForm.rows) {
+      const common = /^(?:2[89]|3[0-9]|4[01])\./.test(row.label);
+      expect(row.scope).toBe(common ? "unit" : "vehicle");
+      if (!row.calc) expect(inputsByRow.get(row.id)).toHaveLength(common ? 1 : 4);
+    }
+    expect(departmentForm.rows.filter((row) => row.scope === "unit")).toHaveLength(14);
+    expect(departmentForm.rows.filter((row) => row.scope === "unit" && row.unit === "money").map(({ id }) => id))
+      .toEqual(["xp_tien", "cqdt_tien"]);
     // Đúng các dòng của bảng nhập: I, 1–11, 10–20, II, 21–41.
     expect(departmentForm.rows.length).toBe(45);
     // Dòng tổng tiền phải hiện là tiền, giống các dòng tiền thành phần.
     const money = departmentForm.rows.filter((r) => r.calc?.type === "sum" && r.calc.of.some((id) => departmentForm.rows.find((x) => x.id === id)?.unit === "money"));
     expect(money.map((r) => [r.id, r.unit])).toEqual([["lephi", "money"]]);
+  });
+
+  it("đọc đúng số liệu của hai phiên bản khi tổng hợp chung", () => {
+    const legacy = structuredClone(departmentForm);
+    const total = legacy.rows.find((row) => row.id === "tn_total")!;
+    if (total.calc?.type !== "sum") throw new Error("Thiếu công thức tổng tiếp nhận");
+    total.calc.of = ["dkm", "sangten", "thuhoi", "capdoi"];
+    for (const row of legacy.rows) row.scope = "vehicle";
+    const snapshot = formOfPeriod({ formVersion: 3, formSnapshot: legacy })!;
+    const dept = new Totals();
+    dept.add(snapshot, fill(snapshot, { oto_dkm: 4, oto_bien_xanh: 50, oto_xp_vu: 3, oto_tuyentruyen: 2 }));
+    const current = canonicalValues(departmentForm, {
+      oto_bien_xanh: 5, oto_bien_nv: 6, unit_xp_vu: 7, oto_xp_vu: 100, unit_tuyentruyen: 8,
+    });
+    expect(current).not.toHaveProperty("oto_xp_vu");
+    dept.add(departmentForm, current);
+    const [summary] = buildOutputs({ dept, commune: null, label: "" });
+    expect(summary.rows[0][2]).toBe(15);
+    expect(summary.rows[0][22]).toBe(3);
+    expect(summary.rows[4][22]).toBe(10);
+    expect(dept.get("tuyentruyen")).toBe(10);
   });
 });
 
@@ -27,7 +58,8 @@ describe("Ba biểu đầu ra", () => {
   const dept = new Totals();
   dept.add(departmentForm, fill(departmentForm, {
     oto_dkm: 10, oto_sangten: 5, moto_dkm: 20, oto_tt_ld: 4, oto_dvc_127: 2,
-    moto_dvc_128: 6, oto_lephi_tt: 3_000_000, oto_xp_vu: 2, oto_xp_tien: 1_500_000,
+    moto_dvc_128: 6, oto_lephi_tt: 3_000_000, oto_bien_xanh: 2, oto_bien_nv: 3,
+    moto_bien_xanh: 7, moto_bien_nv: 9, unit_xp_vu: 2, unit_xp_tien: 1_500_000,
   }));
   dept.add(departmentForm, fill(departmentForm, { oto_dkm: 5 }));
   const commune = new Totals();
@@ -39,24 +71,27 @@ describe("Ba biểu đầu ra", () => {
     const [b1, b2] = buildOutputs({ dept, commune: null, label: "" });
     const oto = b1.rows[0];
     expect(oto[1]).toBe("Ô tô");
-    expect(oto[2]).toBe(20); // ĐKM 10 + 5, sang tên 5
+    expect(oto[2]).toBe(25);
+    expect(b1.rows[1][2]).toBe(36);
+    expect(b1.rows[4][2]).toBe(61);
     expect(oto[3]).toBeNull();
+    expect(b1.rows.slice(0, 4).map((row) => row.slice(22, 24)))
+      .toEqual(Array.from({ length: 4 }, () => [null, null]));
+    expect(b1.rows[4].slice(22, 24)).toEqual([2, 1.5]);
     expect(b2.rows[0][2]).toBeNull();
-    expect(b2.rows[2][2]).toBe(20);
+    expect(b2.rows[2][2]).toBe(25);
   });
 
   it("cộng hai cấp và tính tỷ lệ", () => {
     const [b1, b2, b3] = buildOutputs({ dept, commune, label: "" });
     const oto = b1.rows[0];
-    // PC08 ô tô: ĐKM 15, sang tên 5 → tổng 20; xã: ĐKM 7 → tổng 7.
-    expect([oto[2], oto[3], oto[4], oto[5]]).toEqual([20, 7, 15, 7]);
+    expect([oto[2], oto[3], oto[4], oto[5]]).toEqual([25, 7, 15, 7]);
     expect(oto[16]).toBe(3); // lệ phí PC08 3 triệu
     expect(oto[18]).toBe(6); // DVC PC08 ô tô: 4 toàn trình + 2 một phần
-    expect(oto[19]).toBeCloseTo(6 / 20);
+    expect(oto[19]).toBeCloseTo(6 / 25);
     expect(b1.rows[3][1]).toBe("Xe máy chuyên dùng");
-    // Biểu 2: ô tô toàn tỉnh = 20 + 7 hồ sơ, DVC = 6 + 1.
-    expect(b2.rows[0].slice(2)).toEqual([27, 7, 7 / 27]);
-    expect(b2.rows[2].slice(2)).toEqual([20, 6, 6 / 20]);
+    expect(b2.rows[0].slice(2)).toEqual([32, 7, 7 / 32]);
+    expect(b2.rows[2].slice(2)).toEqual([25, 6, 6 / 25]);
     // Biểu 3: dòng (11) lắp ráp trong nước = 4 (cấp phòng) + 1 (xã); trực tiếp 0, tỷ lệ 100%.
     const lr = b3.rows.find((r) => String(r[1]).includes("lắp ráp trong nước (11)"))!;
     expect(lr.slice(4)).toEqual([5, 5, 0, 1, 5, 0, 0, 0]);

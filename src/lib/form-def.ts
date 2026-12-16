@@ -416,7 +416,9 @@ const sumRow = (id: string, section: string, label: string, of: string[], extra:
 const ratioRow = (id: string, section: string, label: string, num: string, den: string, extra: Partial<FormRow> = {}): FormRow =>
   v(id, section, label, { calc: { type: "ratio", num, den }, ...extra });
 
-/** Biểu tuần của cấp phòng đúng theo bảng nhập A59:E109 (số thứ tự như sheet); mọi dòng chia theo 4 loại xe. */
+const unitRow = (id: string, section: string, label: string, extra: Partial<FormRow> = {}): FormRow =>
+  v(id, section, label, { ...extra, scope: "unit" });
+
 export const departmentForm: FormDef = {
   title: "Biểu báo cáo tuần cấp phòng",
   sections: [
@@ -427,13 +429,13 @@ export const departmentForm: FormDef = {
     { id: "cchc", name: "Công tác cải cách hành chính" },
   ],
   rows: [
-    sumRow("tn_total", "tiepnhan", "I. Tổng hồ sơ tiếp nhận trong tuần", ["dkm", "sangten", "thuhoi", "capdoi"], { short: "Tổng HS", hint: "(1) + (2) + (3) + (4)", role: "total" }),
+    sumRow("tn_total", "tiepnhan", "I. Tổng hồ sơ tiếp nhận trong tuần", ["dkm", "sangten", "thuhoi", "capdoi", "bien_xanh", "bien_nv"], { short: "Tổng HS", hint: "(1) + (2) + (3) + (4) + (5) + (6)", role: "total" }),
     v("dkm", "tiepnhan", "1. Đăng ký mới (bao gồm hồ sơ TT + hồ sơ 1 phần)", { short: "ĐKM", role: "recordPart" }),
     v("sangten", "tiepnhan", "2. Sang tên (hồ sơ)", { short: "Sang tên", role: "recordPart" }),
     v("thuhoi", "tiepnhan", "3. Thu hồi đăng ký, biển số (hồ sơ)", { short: "Thu hồi", role: "recordPart" }),
     v("capdoi", "tiepnhan", "4. Cấp đổi, cấp lại đăng ký, biển số (hồ sơ)", { short: "Cấp đổi/lại", role: "recordPart" }),
-    v("bien_xanh", "tiepnhan", "5. Cấp biển số XANH", { short: "Biển xanh" }),
-    v("bien_nv", "tiepnhan", "6. Cấp biển số Nghiệp vụ", { short: "Biển NV" }),
+    v("bien_xanh", "tiepnhan", "5. Cấp biển số XANH", { short: "Biển xanh", role: "recordPart" }),
+    v("bien_nv", "tiepnhan", "6. Cấp biển số Nghiệp vụ", { short: "Biển NV", role: "recordPart" }),
     v("vuong", "tiepnhan", "7. Hồ sơ vướng gửi C08 / đã giải quyết", { short: "HS vướng" }),
     v("vnetraffic", "tiepnhan", "8. Hướng dẫn cài đặt VNeTraffic", { short: "VNeTraffic" }),
     v("lephi_tt", "tiepnhan", "9. Tiền DVC toàn trình", { short: "Tiền toàn trình", unit: "money" }),
@@ -458,20 +460,20 @@ export const departmentForm: FormDef = {
     v("vneid", "dvc", "25. Hồ sơ được đánh giá trên VNeID", { short: "VNeID" }),
     ratioRow("vneid_rate", "dvc", "26. Tỷ lệ hồ sơ được đánh giá trên VNeID / hồ sơ DVC", "vneid", "dvc_total", { short: "Tỷ lệ VNeID", role: "vneidRate" }),
     v("buuchinh", "dvc", "27. Hồ sơ đã chuyển trả kết quả qua bưu chính", { short: "Bưu chính" }),
-    v("xp_vu", "nghiepvu", "28. Lập biên bản vi phạm hành chính (vụ)", { short: "XP · Vụ", role: "penaltyCount" }),
-    v("xp_tien", "nghiepvu", "29. Tiền phạt theo quyết định", { short: "XP · Tiền", unit: "money", role: "penaltyMoney" }),
-    v("tracuu", "nghiepvu", "30. Tiếp nhận / tra cứu, xác minh", { short: "Tra cứu" }),
-    v("trungcau", "nghiepvu", "31. Trưng cầu giám định", { short: "Trưng cầu" }),
-    v("trungcau_bd", "nghiepvu", "32. Hồ sơ trưng cầu bảo đảm / nguyên thủy", { short: "TC bảo đảm" }),
-    v("chuyen_cqdt", "nghiepvu", "33. Hồ sơ đã chuyển cơ quan điều tra", { short: "Chuyển CQĐT" }),
-    v("cqdt_tien", "nghiepvu", "34. Tiền phạt theo quyết định", { short: "Tiền phạt (34)", unit: "money" }),
-    v("dongso", "nghiepvu", "35. Đóng số máy / đóng số khung", { short: "Đóng số" }),
-    v("dk_bo", "dangkiem", "36. Công tác ĐĂNG KIỂM PT ĐƯỜNG BỘ", { short: "ĐK đường bộ" }),
-    v("dk_thuy", "dangkiem", "37. Công tác ĐĂNG KIỂM PT ĐƯỜNG THỦY", { short: "ĐK đường thủy" }),
-    v("pakn_tn", "cchc", "38. Phản ánh, kiến nghị đã tiếp nhận", { short: "PAKN tiếp nhận" }),
-    v("pakn_gq", "cchc", "39. Phản ánh, kiến nghị đã giải quyết", { short: "PAKN đã GQ" }),
-    v("pakn_cho", "cchc", "40. Phản ánh, kiến nghị còn chờ", { short: "PAKN còn chờ" }),
-    v("tuyentruyen", "cchc", "41. Công tác tuyên truyền (viết / đăng bài trên trang C08)", { short: "Tuyên truyền" }),
+    unitRow("xp_vu", "nghiepvu", "28. Lập biên bản vi phạm hành chính (vụ)", { short: "XP · Vụ", role: "penaltyCount" }),
+    unitRow("xp_tien", "nghiepvu", "29. Tiền phạt theo quyết định", { short: "XP · Tiền", unit: "money", role: "penaltyMoney" }),
+    unitRow("tracuu", "nghiepvu", "30. Tiếp nhận / tra cứu, xác minh", { short: "Tra cứu" }),
+    unitRow("trungcau", "nghiepvu", "31. Trưng cầu giám định", { short: "Trưng cầu" }),
+    unitRow("trungcau_bd", "nghiepvu", "32. Hồ sơ trưng cầu bảo đảm / nguyên thủy", { short: "TC bảo đảm" }),
+    unitRow("chuyen_cqdt", "nghiepvu", "33. Hồ sơ đã chuyển cơ quan điều tra", { short: "Chuyển CQĐT" }),
+    unitRow("cqdt_tien", "nghiepvu", "34. Tiền phạt theo quyết định", { short: "Tiền phạt (34)", unit: "money" }),
+    unitRow("dongso", "nghiepvu", "35. Đóng số máy / đóng số khung", { short: "Đóng số" }),
+    unitRow("dk_bo", "dangkiem", "36. Công tác ĐĂNG KIỂM PT ĐƯỜNG BỘ", { short: "ĐK đường bộ" }),
+    unitRow("dk_thuy", "dangkiem", "37. Công tác ĐĂNG KIỂM PT ĐƯỜNG THỦY", { short: "ĐK đường thủy" }),
+    unitRow("pakn_tn", "cchc", "38. Phản ánh, kiến nghị đã tiếp nhận", { short: "PAKN tiếp nhận" }),
+    unitRow("pakn_gq", "cchc", "39. Phản ánh, kiến nghị đã giải quyết", { short: "PAKN đã GQ" }),
+    unitRow("pakn_cho", "cchc", "40. Phản ánh, kiến nghị còn chờ", { short: "PAKN còn chờ" }),
+    unitRow("tuyentruyen", "cchc", "41. Công tác tuyên truyền (viết / đăng bài trên trang C08)", { short: "Tuyên truyền" }),
   ],
   rules: [
     { id: "dvc_le_total", left: "dvc_total", op: "lte", right: "tn_total", level: "warning", message: "Tổng hồ sơ DVC lớn hơn tổng tiếp nhận: tỷ lệ DVC sẽ vượt 100%." },
@@ -480,8 +482,7 @@ export const departmentForm: FormDef = {
     { id: "pakn_gq_le", left: "pakn_gq", op: "lte", right: "pakn_tn", level: "warning", message: "PAKN đã giải quyết lớn hơn PAKN đã tiếp nhận." },
   ],
 };
-/** Bản 2: bỏ các ô trực tiếp / trong hạn / quá hạn, đúng bảng nhập A59:E109. Bản 3: dòng Tổng tiền là tiền. */
-export const DEPARTMENT_FORM_VERSION = 3;
+export const DEPARTMENT_FORM_VERSION = 4;
 export const builtinForm = (family: Family) =>
   family === "DEPARTMENT"
     ? { version: DEPARTMENT_FORM_VERSION, def: departmentForm }

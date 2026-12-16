@@ -21,6 +21,12 @@ Biểu theo mẫu Google Sheet “2027 BÁO CÁO THÁNG CHI TIẾT”. Mỗi đ�
 - File Excel xuất ra có sheet “Chi tiết đơn vị” bố cục giống file mẫu: 3 dòng tiêu đề, công thức tổng/tỷ lệ và dòng TỔNG CỘNG.
 - Kỳ cũ (biểu 1) chưa có báo cáo nào được chuyển sang biểu 2 khi chạy đồng bộ lịch (cron hằng ngày hoặc `npm run db:schedules`). Kỳ đã có báo cáo theo biểu 1 giữ nguyên.
 
+## Biểu tuần cấp phòng (mẫu mặc định v4)
+
+Tổng tiếp nhận cộng mục 1–6 theo từng loại xe và toàn đơn vị. Mục 28–41 lưu một số chung cho mỗi chỉ tiêu, kể cả các ô tiền phạt tính bằng đồng.
+
+Kỳ cấp phòng đã giao giữ mẫu đã chốt theo kỳ, kể cả khi báo cáo chỉ có nháp trên thiết bị. Kỳ mới dùng mẫu đang hoạt động. Nếu quản trị viên đã lưu mẫu cấp phòng riêng, mẫu đó vẫn được ưu tiên và cần cập nhật trong mục **Biểu mẫu** trước khi tạo kỳ mới.
+
 Production: https://app-bao-cao-ten.vercel.app. Cấu hình hạ tầng và quy trình vận hành được ghi tại [docs/VERCEL.md](docs/VERCEL.md).
 
 ## Đã triển khai

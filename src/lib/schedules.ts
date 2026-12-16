@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { formatDay } from "./forms";
 import { families, familyOfKind } from "./form-def";
-import { activeForm } from "./form-store";
+import { activeForm, periodsEligibleForFormUpgrade } from "./form-store";
 import { plannedPeriods, type ScheduleRule } from "./schedule-calendar";
 import { randomUUID } from "node:crypto";
 export const SCHEDULE_KINDS = ["MONTH", "WEEK"];
@@ -95,13 +95,8 @@ export async function syncSchedules(
               formSnapshot: form.def,
             })),
           });
-        // Kỳ cũ chưa có báo cáo nào được chuyển sang biểu hiện hành để đơn vị nhập được.
         const upgraded = await tx.period.updateMany({
-          where: {
-            kind,
-            formVersion: { lt: form.version },
-            assignments: { none: { report: { isNot: null } } },
-          },
+          where: periodsEligibleForFormUpgrade(family, form.version),
           data: { formVersion: form.version, formSnapshot: form.def },
         });
         upgradedCount += upgraded.count;

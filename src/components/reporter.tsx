@@ -415,6 +415,7 @@ function Entry({
     return () => clearTimeout(timer);
   }, [draft, ready, key]);
   useEffect(() => {
+    if (!ready) return;
     const flush = () => {
       void saveDraft(key, latest.current);
     };
@@ -431,7 +432,7 @@ function Entry({
       window.removeEventListener("beforeunload", warn);
       void saveDraft(key, latest.current);
     };
-  }, [key, saving]);
+  }, [key, ready, saving]);
   useEffect(() => {
     // Trên điện thoại, sau khi chuyển loại xe thì đặt con trỏ vào ô đích.
     if (focusNext.current?.vehicle === vehicle) {

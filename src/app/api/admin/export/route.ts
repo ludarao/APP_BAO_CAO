@@ -8,6 +8,7 @@ import {
   formOfPeriod,
   isMoneyRow,
   isRatio,
+  roleRow,
   valueOf,
   vehicles,
   type FormDef,
@@ -47,6 +48,13 @@ export const GET = endpoint(async (req) => {
   const wb = new ExcelJS.Workbook();
   wb.creator = "Hệ thống báo cáo nội bộ";
   wb.created = new Date();
+  const total = roleRow(form, "total");
+  const totalFormula = total?.calc?.type === "sum"
+    ? total.calc.of.map((id) => {
+        const part = form.rows.find((row) => row.id === id);
+        return part?.short ?? part?.label ?? id;
+      }).join(" + ")
+    : null;
   const meta = wb.addWorksheet("Thông tin");
   meta.addRows([
     ["BÁO CÁO TỔNG HỢP", period.title],
@@ -62,7 +70,7 @@ export const GET = endpoint(async (req) => {
     ],
     [
       "Lưu ý",
-      "Chỉ tổng hợp giữa đơn vị trong một kỳ. Không cộng các kỳ thời gian. Tổng hồ sơ = ĐKM + Sang tên + Cấp đổi, cấp lại + Thu hồi. Tỷ lệ DVC = Trường hợp DVC / Tổng hồ sơ; Tỷ lệ VNeID = Hồ sơ đánh giá / Trường hợp DVC.",
+      `Chỉ tổng hợp giữa đơn vị trong một kỳ. Không cộng các kỳ thời gian. ${totalFormula ? `Tổng hồ sơ = ${totalFormula}. ` : ""}Tỷ lệ DVC = Trường hợp DVC / Tổng hồ sơ; Tỷ lệ VNeID = Hồ sơ đánh giá / Trường hợp DVC.`,
     ],
     [
       "Phạm vi cấp trên",

@@ -4,9 +4,8 @@ import { db } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { body, endpoint, ApiError } from "@/lib/http";
 import { formDefSchema, validateForm, builtinForm, families, type Family } from "@/lib/form-def";
-import { activeForm } from "@/lib/form-store";
+import { activeForm, periodsEligibleForFormUpgrade } from "@/lib/form-store";
 
-/** Biểu đang dùng, lịch sử các bản và số kỳ chưa có báo cáo sẽ nhận biểu mới. */
 const familySchema = z.enum(["COMMUNE", "DEPARTMENT"]).default("COMMUNE");
 export const GET = endpoint(async (req) => {
   await requireUser(true);
@@ -29,11 +28,7 @@ export const GET = endpoint(async (req) => {
     _count: { _all: true },
   });
   const pending = await db().period.count({
-    where: {
-      kind,
-      formVersion: { lt: active.version },
-      assignments: { none: { report: { isNot: null } } },
-    },
+    where: periodsEligibleForFormUpgrade(family, active.version),
   });
   return NextResponse.json({
     active,
@@ -51,10 +46,6 @@ const saveSchema = z.object({
   note: z.string().trim().max(300).default(""),
 });
 
-/**
- * Lưu biểu thành phiên bản mới. Kỳ chưa có báo cáo nào chuyển sang biểu mới ngay;
- * kỳ đã có báo cáo giữ nguyên biểu cũ để số liệu không lệch.
- */
 export const POST = endpoint(async (req) => {
   const actor = await requireUser(true);
   const input = saveSchema.parse(await body(req));
@@ -77,11 +68,7 @@ export const POST = endpoint(async (req) => {
       },
     });
     const upgraded = await tx.period.updateMany({
-      where: {
-        kind: families[input.family].kind,
-        formVersion: { lt: version },
-        assignments: { none: { report: { isNot: null } } },
-      },
+      where: periodsEligibleForFormUpgrade(input.family, version),
       data: { formVersion: version, formSnapshot: input.definition },
     });
     await tx.audit.create({

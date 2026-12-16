@@ -199,7 +199,7 @@ function FormEditor({
     try {
       const r = await api("/api/admin/forms", { family, definition: def, note });
       notify(
-        `Đã lưu biểu bản ${r.version}. ${r.upgraded} kỳ chưa có báo cáo chuyển sang biểu mới.`,
+        `Đã lưu biểu bản ${r.version}. ${r.upgraded} kỳ chuyển sang biểu mới.`,
       );
       setConfirm(false);
       setNote("");
@@ -214,6 +214,9 @@ function FormEditor({
   const sameScope = (row: FormRow) =>
     def.rows.filter((x) => x.id !== row.id && x.scope === row.scope);
   const usage = Object.fromEntries(info.usage.map((u) => [u.version, u.periods]));
+  const upgradeNotice = family === "DEPARTMENT"
+    ? "Kỳ cấp phòng đã giao giữ nguyên biểu để bảo toàn cả nháp trên thiết bị. Kỳ chưa giao sẽ dùng biểu mới."
+    : "Kỳ chưa có báo cáo dùng biểu mới ngay. Kỳ đã có báo cáo (kể cả gửi tạm) giữ nguyên biểu cũ.";
 
   return (
     <>
@@ -236,9 +239,7 @@ function FormEditor({
       <div className="alert">
         <AlertCircle size={18} />
         <span>
-          Lưu biểu tạo một <strong>phiên bản mới</strong>. Kỳ chưa có báo cáo nào
-          sẽ dùng biểu mới ngay; kỳ đã có báo cáo giữ nguyên biểu cũ để số liệu
-          không bị lệch.
+          Lưu biểu tạo một <strong>phiên bản mới</strong>. {upgradeNotice}
         </span>
       </div>
       <div className="fe-layout">
@@ -604,10 +605,7 @@ function FormEditor({
       )}
       {confirm && (
         <Modal title={`Lưu biểu bản ${info.active.version + 1}`} close={() => setConfirm(false)}>
-          <p>
-            Các kỳ chưa có báo cáo nào sẽ chuyển sang biểu mới ngay. Kỳ đã có báo
-            cáo (kể cả gửi tạm) giữ biểu cũ. Đơn vị đang mở biểu cần tải lại trang.
-          </p>
+          <p>{upgradeNotice} Đơn vị đang mở biểu cần tải lại trang.</p>
           <label>
             Ghi chú thay đổi
             <input value={note} maxLength={300} placeholder="Ví dụ: thêm chỉ tiêu tuyên truyền" onChange={(e) => setNote(e.target.value)} />
