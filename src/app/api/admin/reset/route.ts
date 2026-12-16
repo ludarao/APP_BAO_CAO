@@ -87,6 +87,8 @@ export const POST = endpoint(async (req) => {
       if (input.mode === "PERIODS") {
         assignments = (await tx.assignment.deleteMany()).count;
         periods = (await tx.period.deleteMany()).count;
+        // Làm lại từ đầu: lịch được phép tạo lại mọi kỳ khi bật lại.
+        await tx.deletedPeriod.deleteMany();
         // Tắt tự tạo để cron không sinh lại kỳ; admin tự bật lại khi cần.
         await tx.reportingSchedule.updateMany({ data: { enabled: false } });
       }
@@ -101,6 +103,7 @@ export const POST = endpoint(async (req) => {
           data: { unitId: null },
         });
         units = (await tx.unit.deleteMany()).count;
+        await tx.deletedPeriod.deleteMany();
         await tx.audit.deleteMany({ where: { action: { not: "RESET_DATA" } } });
         await tx.reportingSchedule.updateMany({
           data: { effectiveFrom: new Date() },
