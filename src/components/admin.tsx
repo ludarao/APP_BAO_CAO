@@ -86,6 +86,8 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     [status, setStatus] = useState(""),
     [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<Unit | null>(null);
+  // Kỳ đang mở hộp xác nhận xóa (chỉ một kỳ mỗi lần).
+  const [deletingPeriod, setDeletingPeriod] = useState<Period | null>(null);
   const [modal, setModal] = useState(""),
     [credentials, setCredentials] = useState<Credential[]>([]),
     [busy, setBusy] = useState(false),
@@ -192,6 +194,19 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     await refresh(data.selectedId);
     notify(
       `Đã xóa đơn vị ${r.name}${r.reports ? ` cùng ${r.reports} báo cáo` : ""}.`,
+    );
+  }
+  async function removePeriod(p: Period, expectedReports: number, confirmText: string) {
+    const r = await api(
+      "/api/admin/periods",
+      { periodId: p.id, expectedReports, confirmText },
+      "DELETE",
+    );
+    setDeletingPeriod(null);
+    // Kỳ vừa xóa đang được chọn thì để máy chủ chọn kỳ khác.
+    await refresh(data.selectedId === p.id ? undefined : data.selectedId);
+    notify(
+      `Đã xóa ${r.title}${r.reports ? ` cùng ${r.reports} báo cáo` : ""}.`,
     );
   }
   async function showHistory(a: Assignment) {
@@ -910,16 +925,26 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                   <dd>{formatDate(p.closesAt)}</dd>
                 </div>
               </dl>
-              <button
-                className="button secondary full"
-                onClick={async () => {
-                  await refresh(p.id);
-                  setModal("deadline");
-                }}
-              >
-                Chỉnh thời gian kỳ
-                <ArrowRight size={16} />
-              </button>
+              <div className="period-card-actions">
+                <button
+                  className="button secondary full"
+                  onClick={async () => {
+                    await refresh(p.id);
+                    setModal("deadline");
+                  }}
+                >
+                  Chỉnh thời gian kỳ
+                  <ArrowRight size={16} />
+                </button>
+                <button
+                  className="icon-button danger"
+                  title={`Xóa ${p.title}`}
+                  aria-label={`Xóa ${p.title}`}
+                  onClick={() => setDeletingPeriod(p)}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
             </article>
           ))}
           {!periods.some((p) => p.kind === periodKind) && (
@@ -955,6 +980,7 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
                       RESET_PASSWORD: "Đặt lại mật khẩu",
                       UNIT_ACTIVE: "Đổi trạng thái đơn vị",
                       DELETE_UNIT: "Xóa đơn vị",
+                      DELETE_PERIOD: "Xóa kỳ báo cáo",
                     } as Record<string, string>
                   )[a.action] || a.action}
                 </strong>
@@ -964,6 +990,13 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
             </details>
           ))}
         </section>
+      )}
+      {deletingPeriod && (
+        <DeletePeriod
+          period={deletingPeriod}
+          close={() => setDeletingPeriod(null)}
+          confirm={(expected, text) => removePeriod(deletingPeriod, expected, text)}
+        />
       )}
       {deleting && (
         <DeleteUnit
@@ -1173,6 +1206,130 @@ function saveBlob(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+type PeriodImpact = {
+  period: { title: string; kind: string; startAt: string; endAt: string; autoKey: string | null };
+  assignments: number;
+  complete: number;
+  draft: number;
+  reports: number;
+  revisions: number;
+};
+/** Hộp xác nhận xóa một kỳ: tải số liệu liên quan; kỳ đã có báo cáo phải gõ XÓA. */
+function DeletePeriod({
+  period,
+  close,
+  confirm,
+}: {
+  period: Period;
+  close: () => void;
+  confirm: (expectedReports: number, confirmText: string) => Promise<void>;
+}) {
+  const [info, setInfo] = useState<PeriodImpact | null>(null),
+    [text, setText] = useState(""),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  useEffect(() => {
+    api(`/api/admin/periods?id=${encodeURIComponent(period.id)}`)
+      .then(setInfo)
+      .catch((e) => setError((e as Error).message));
+  }, [period.id]);
+  const typed = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .trim()
+    .toUpperCase() === "XOA";
+  const ready = !!info && (info.reports === 0 || typed);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!info || !ready || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await confirm(info.reports, text);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal title="Xóa kỳ báo cáo" close={() => !busy && close()}>
+      <form onSubmit={submit} className="delete-unit delete-period">
+        <dl className="delete-facts">
+          <div>
+            <dt>Kỳ</dt>
+            <dd>
+              <strong>{period.title}</strong> · {period.kind === "WEEK" ? "kỳ tuần" : "kỳ tháng"}
+            </dd>
+          </div>
+          <div>
+            <dt>Khoảng số liệu</dt>
+            <dd>
+              {formatDate(period.startAt)} — {formatDate(period.endAt)}
+            </dd>
+          </div>
+          <div>
+            <dt>Đơn vị được giao</dt>
+            <dd>{info ? info.assignments : "…"}</dd>
+          </div>
+          <div>
+            <dt>Báo cáo đã gửi</dt>
+            <dd>
+              {info
+                ? `${info.reports} (${info.complete} nộp đủ, ${info.draft} gửi tạm) · ${info.revisions} lần lưu`
+                : "…"}
+            </dd>
+          </div>
+        </dl>
+        <p>
+          Chỉ xóa kỳ này cùng phân công, báo cáo và lịch sử sửa của kỳ. Các kỳ khác,
+          đơn vị và tài khoản giữ nguyên. Không khôi phục được.
+        </p>
+        {period.autoKey && (
+          <p className="muted">
+            Kỳ do lịch tự động tạo: sau khi xóa, lịch sẽ không tạo lại kỳ này. Muốn
+            có lại thì dùng “Tạo kỳ báo cáo”.
+          </p>
+        )}
+        {info && info.reports > 0 && (
+          <div className="delete-warning">
+            <p>
+              Kỳ này đã có <strong>{info.reports} báo cáo</strong>. Số liệu của các
+              báo cáo này sẽ mất khỏi tổng hợp và file Excel. Nên xuất Excel trước khi
+              xóa.
+            </p>
+            <label>
+              <span>
+                Gõ <strong>XÓA</strong> để xác nhận
+              </span>
+              <input
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                autoFocus
+                autoComplete="off"
+              />
+            </label>
+          </div>
+        )}
+        {error && <p className="error-text">{error}</p>}
+        <div className="actions end">
+          <button
+            type="button"
+            className="button secondary"
+            onClick={close}
+            disabled={busy}
+          >
+            Hủy
+          </button>
+          <button className="button danger" disabled={!ready || busy}>
+            <Trash2 size={15} />
+            {busy ? "Đang xóa…" : "Xóa kỳ này"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 function DeleteUnit({
   unit,
   close,
@@ -1211,7 +1368,9 @@ function DeleteUnit({
           của đơn vị sẽ không còn trong tổng hợp và file Excel sau khi xóa.
         </p>
         <label>
-          Gõ lại mã đơn vị <strong>{unit.code}</strong> để xác nhận
+          <span>
+            Gõ lại mã đơn vị <strong>{unit.code}</strong> để xác nhận
+          </span>
           <input
             value={code}
             onChange={(e) => setCode(e.target.value)}

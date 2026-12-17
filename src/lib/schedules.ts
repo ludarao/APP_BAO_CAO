@@ -4,6 +4,7 @@ import { families, familyOfKind } from "./form-def";
 import { activeForm, periodsEligibleForFormUpgrade } from "./form-store";
 import { plannedPeriods, type ScheduleRule } from "./schedule-calendar";
 import { randomUUID } from "node:crypto";
+import { wasDeleted } from "./period-delete";
 export const SCHEDULE_KINDS = ["MONTH", "WEEK"];
 export async function syncSchedules(
   now = new Date(),
@@ -13,10 +14,13 @@ export async function syncSchedules(
   return db().$transaction(
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(701029)`;
-      const [rules, existing] = await Promise.all([
+      const [rules, existing, deleted] = await Promise.all([
         tx.reportingSchedule.findMany({ where: { kind: { in: SCHEDULE_KINDS } } }),
         tx.period.findMany({
           where: { startAt: { gte: new Date(now.getTime() - 400 * 86400000) } },
+        }),
+        tx.deletedPeriod.findMany({
+          select: { kind: true, startDay: true, endDay: true, autoKey: true },
         }),
       ]);
       let created = 0,
@@ -28,6 +32,8 @@ export async function syncSchedules(
       for (const rule of rules)
         for (const plan of plannedPeriods(rule as ScheduleRule, now)) {
           if (plan.closesAt < now) continue;
+          // Kỳ admin đã xóa thì không tạo lại.
+          if (wasDeleted(plan, deleted)) continue;
           // Ưu tiên kỳ tự động cùng autoKey; chỉ khi chưa có mới coi kỳ tạo tay
           // trùng khoảng số liệu là đã có (để không tạo trùng).
           const old =

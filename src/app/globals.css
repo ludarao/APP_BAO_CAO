@@ -6868,3 +6868,50 @@ tbody tr:hover {
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+/* Xóa từng kỳ báo cáo */
+.period-card-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.period-card-actions .button.full {
+  flex: 1;
+}
+.delete-facts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg);
+}
+.delete-facts div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 8px;
+  font-size: 13px;
+}
+.delete-facts dt {
+  color: var(--muted);
+}
+.delete-facts dd {
+  margin: 0;
+}
+.delete-warning {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fdecec;
+  color: #8a1f1f;
+}
+.delete-warning p {
+  margin: 0;
+}
+.delete-warning label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
