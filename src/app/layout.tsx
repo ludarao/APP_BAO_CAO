@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { APP_NAME } from "@/lib/branding";
 import "./globals.css";
 export const metadata: Metadata = {
-  title: "Hệ thống báo cáo nội bộ",
-  description: "Hệ thống báo cáo nội bộ",
+  title: APP_NAME,
+  description: APP_NAME,
   robots: { index: false, follow: false, nocache: true },
   icons: { icon: "/icon.svg" },
 };

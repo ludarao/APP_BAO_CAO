@@ -1741,6 +1741,25 @@ dd {
   font-size: 12px;
   background: #fdfefe;
 }
+.login-password {
+  margin-bottom: 22px;
+}
+.login-password-input {
+  position: relative;
+}
+.login-card .login-password label {
+  margin-bottom: 9px;
+}
+.login-card .login-password input {
+  display: block;
+  padding-inline-end: 48px;
+}
+.login-password .icon-button {
+  position: absolute;
+  inset-inline-end: 3px;
+  inset-block: 2px;
+  width: 40px;
+}
 .login-card .button {
   padding: 13px;
   margin-top: 5px;
@@ -5535,6 +5554,7 @@ a {
 .brand-mark {
   width: 46px;
   height: 46px;
+  flex-shrink: 0;
   border-radius: 14px;
   background: #e2ebee;
   color: var(--green);
@@ -5545,6 +5565,8 @@ a {
   font-weight: 700;
   letter-spacing: -0.5px;
   color: var(--ink);
+  display: block;
+  white-space: normal;
 }
 .brand small {
   font-size: 9px;

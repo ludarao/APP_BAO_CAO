@@ -1,4 +1,6 @@
 "use client";
+
+import { APP_NAME } from "@/lib/branding";
 import { useCallback, useEffect, useState } from "react";
 import Script from "next/script";
 import {
@@ -17,6 +19,8 @@ import {
   Menu,
   X,
   Bell,
+  Eye,
+  EyeOff,
   LockKeyhole,
   RefreshCw,
 } from "lucide-react";
@@ -359,7 +363,7 @@ export default function Portal() {
               )}
             </main>
             <footer className="main-footer">
-              <span>Hệ thống báo cáo nội bộ</span>
+              <span>{APP_NAME}</span>
               <span>Thời gian theo múi giờ Việt Nam (UTC+7)</span>
             </footer>
           </div>
@@ -401,7 +405,9 @@ export function Brand() {
       </span>
       <span>
         <strong>
-          Cổng báo cáo<span className="brand-period">.</span>
+          <span className="brand-period" aria-hidden="true">•</span>
+          {APP_NAME}
+          <span className="brand-period" aria-hidden="true">•</span>
         </strong>
         <small>QUẢN LÝ SỐ LIỆU ĐƠN VỊ</small>
       </span>
@@ -419,6 +425,7 @@ function Login({
 }) {
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState(""),
+    [showPassword, setShowPassword] = useState(false),
     [busy, setBusy] = useState(false),
     [token, setToken] = useState("");
   const [scriptReady, setScriptReady] = useState(false);
@@ -522,18 +529,30 @@ function Login({
                 required
               />
             </label>
-            <label>
-              Mật khẩu
-              <input
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Nhập mật khẩu của bạn"
-                required
-              />
-            </label>
+            <div className="login-password">
+              <label htmlFor="login-password">Mật khẩu</label>
+              <div className="login-password-input">
+                <input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Nhập mật khẩu của bạn"
+                  required
+                />
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-controls="login-password"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                >
+                  {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
             {siteKey ? (
               <>
                 <Script

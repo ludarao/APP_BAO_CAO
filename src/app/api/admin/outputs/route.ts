@@ -11,7 +11,7 @@ import { Totals, buildOutputs, type OutputTable } from "@/lib/outputs";
 export const maxDuration = 60;
 
 const VN = 7 * 3600000;
-const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const day = z.iso.date();
 const querySchema = z.object({
   scope: z.enum(["dept", "commune", "province"]),
   periodId: z.string().max(100).optional(),
@@ -31,7 +31,7 @@ const scopeNames = {
  * - dept: các kỳ tuần của cấp phòng (một kỳ, hoặc các kỳ kết thúc trong khoảng tự chọn).
  * - commune: các kỳ tháng của xã phường (một kỳ, hoặc khoảng tự chọn).
  * - province: một kỳ tháng của xã phường cộng các kỳ tuần cấp phòng kết thúc trong khoảng
- *   số liệu của tháng đó, để khi chốt tháng luôn đủ các tuần đã chốt.
+ *   số liệu của tháng đó, hoặc các kỳ của cả hai cấp kết thúc trong khoảng tự chọn.
  */
 export const GET = endpoint(async (req) => {
   const user = await requireUser(true);
@@ -66,7 +66,7 @@ export const GET = endpoint(async (req) => {
       let from: Date, to: Date;
       let weeks: Awaited<ReturnType<typeof inRange>> = [],
         months: Awaited<ReturnType<typeof inRange>> = [];
-      if (q.scope === "province") {
+      if (q.scope === "province" && q.periodId) {
         const month = await byId("MONTH");
         if (!month) throw new ApiError(400, "Chọn kỳ báo cáo tháng để tổng hợp toàn tỉnh.");
         months = [month];
@@ -88,8 +88,10 @@ export const GET = endpoint(async (req) => {
           if (from > to) throw new ApiError(400, "Ngày bắt đầu phải trước ngày kết thúc.");
           if (to.getTime() - from.getTime() > 800 * 86400000)
             throw new ApiError(400, "Khoảng thời gian tối đa khoảng 2 năm.");
-          if (kind === "WEEK") weeks = await inRange(kind, from, to);
-          else months = await inRange(kind, from, to);
+          [weeks, months] = await Promise.all([
+            q.scope === "commune" ? [] : inRange("WEEK", from, to),
+            q.scope === "dept" ? [] : inRange("MONTH", from, to),
+          ]);
         }
       }
       const graph = await tx.unit.findMany({

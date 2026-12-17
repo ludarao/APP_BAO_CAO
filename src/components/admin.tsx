@@ -33,6 +33,7 @@ import { Modal } from "./portal";
 import ScheduleSettings from "./schedule-settings";
 import { ValuesMatrix } from "./vehicle-report";
 import type { FormDef } from "@/lib/form-def";
+import type { OutputScope } from "./outputs";
 
 type Props = {
   data: Bootstrap;
@@ -73,6 +74,88 @@ function state(a: Assignment, p?: Period) {
         : "EMPTY";
 }
 const icons = [ClipboardList, CheckCheck, FileClock, Clock3, XCircle];
+
+async function downloadExcel(path: string, filename: string) {
+  const response = await fetch(path);
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(result?.error || "Không thể xuất báo cáo.");
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function RangeExport({
+  period,
+  close,
+  notify,
+}: {
+  period?: Period;
+  close: () => void;
+  notify: Props["notify"];
+}) {
+  const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+  const [scope, setScope] = useState<OutputScope>(period?.kind === "WEEK" ? "dept" : "commune");
+  const [from, setFrom] = useState(() => calendar.format(period ? new Date(period.startAt) : new Date(Date.now() - 30 * 86400000)));
+  const [to, setTo] = useState(() => calendar.format(period ? new Date(period.endAt) : new Date()));
+  const [drafts, setDrafts] = useState(false);
+  const [exporting, setExporting] = useState(false);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!from || !to || from > to || exporting) return;
+    const params = new URLSearchParams({ scope, from, to, drafts: String(drafts), format: "xlsx" });
+    setExporting(true);
+    try {
+      await downloadExcel(`/api/admin/outputs?${params}`, `bao-cao-${scope}-${from}_${to}.xlsx`);
+    } catch (error) {
+      notify((error as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <Modal title="Xuất báo cáo theo khoảng thời gian" close={close}>
+      <form onSubmit={submit}>
+        <p>Excel tổng hợp toàn bộ số liệu của các kỳ có ngày chốt nằm trong khoảng đã chọn (giờ Việt Nam).</p>
+        <label>
+          Phạm vi báo cáo
+          <select value={scope} onChange={(event) => setScope(event.target.value as OutputScope)}>
+            <option value="commune">Xã/phường</option>
+            <option value="dept">Cấp phòng</option>
+            <option value="province">Toàn tỉnh</option>
+          </select>
+        </label>
+        <div className="form-grid">
+          <label>
+            Từ ngày
+            <input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} required />
+          </label>
+          <label>
+            Đến ngày
+            <input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} required />
+          </label>
+        </div>
+        <label className="check-row">
+          <input type="checkbox" checked={drafts} onChange={(event) => setDrafts(event.target.checked)} />
+          Bao gồm bản gửi tạm
+        </label>
+        <div className="actions end">
+          <button className="button" disabled={!from || !to || from > to || exporting}>
+            <ArrowDownToLine size={16} />
+            {exporting ? "Đang xuất…" : "Tải Excel theo khoảng ngày"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export default function Admin({ data, tab, refresh, notify }: Props) {
   const periods = data.periods || [],
     units = data.units || [],
@@ -138,16 +221,10 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
     if (!period || busy) return;
     setBusy(true);
     try {
-      const res = await fetch(
+      await downloadExcel(
         `/api/admin/export?periodId=${period.id}&drafts=${includeDrafts}`,
+        `bao-cao-${slug(period.title)}.xlsx`,
       );
-      if (!res.ok) throw new Error((await res.json()).error);
-      const url = URL.createObjectURL(await res.blob());
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `bao-cao-${slug(period.title)}.xlsx`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -285,14 +362,22 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
               </button>
             </>
           ) : tab !== "audit" ? (
-            <button
-              className="button"
-              disabled={!period || busy}
-              onClick={exportFile}
-            >
-              <ArrowDownToLine size={16} />
-              {busy ? "Đang xuất…" : "Xuất báo cáo"}
-            </button>
+            <>
+              {tab === "reports" && (
+                <button className="button secondary" onClick={() => setModal("export-range")}>
+                  <CalendarDays size={16} />
+                  Xuất theo khoảng thời gian
+                </button>
+              )}
+              <button
+                className="button"
+                disabled={!period || busy}
+                onClick={exportFile}
+              >
+                <ArrowDownToLine size={16} />
+                {busy ? "Đang xuất…" : "Xuất báo cáo"}
+              </button>
+            </>
           ) : null}
         </div>
       </div>
@@ -971,6 +1056,9 @@ export default function Admin({ data, tab, refresh, notify }: Props) {
           close={() => setDeleting(null)}
           confirm={(code) => removeUnit(deleting, code)}
         />
+      )}
+      {modal === "export-range" && (
+        <RangeExport period={period} close={() => setModal("")} notify={notify} />
       )}
       {(modal === "import" || modal === "unit") && (
         <ImportUnits
