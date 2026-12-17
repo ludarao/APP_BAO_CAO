@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { COOKIE, hash, requireUser, rateLimit } from "@/lib/auth";
 import { body, endpoint, ApiError } from "@/lib/http";
 import { reportSchema } from "@/lib/forms";
-import { canonicalValues, formOfPeriod, inspectValues } from "@/lib/form-def";
+import { canonicalValues, formOfPeriod, inspectValues, onlyCarHasValues } from "@/lib/form-def";
 import { Prisma } from "@/generated/prisma/client";
 export const POST = endpoint(async (req) => {
   const user = await requireUser();
@@ -100,6 +100,11 @@ export const POST = endpoint(async (req) => {
         });
       const values = canonicalValues(form, input.values);
       const complete = input.intent === "COMPLETE";
+      if (complete && onlyCarHasValues(form, values))
+        throw new ApiError(
+          400,
+          "Chưa thể nộp đủ: chỉ ô tô có số liệu khác 0. Hãy kiểm tra số liệu mô tô, xe máy điện và xe máy chuyên dùng. Bạn vẫn có thể gửi tạm.",
+        );
       const version = input.version + 1;
       const data = {
         values: values as Prisma.InputJsonValue,

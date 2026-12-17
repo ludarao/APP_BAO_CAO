@@ -213,6 +213,14 @@ export function inspectValues(def: FormDef, values: Values) {
 export function canonicalValues(def: FormDef, values: Values): Values {
   return Object.fromEntries(inputCells(def).map((c) => [c.key, values[c.key] ?? null]));
 }
+
+export function onlyCarHasValues(def: FormDef, values: Values): boolean {
+  const groups = new Set<VehicleId>();
+  for (const { key, vehicle } of inputCells(def))
+    if (vehicle && (values[key] ?? 0) > 0) groups.add(vehicle);
+  return groups.size === 1 && groups.has("oto");
+}
+
 export function initialValues(def: FormDef, stored: Values = {}): Values {
   return Object.fromEntries(inputCells(def).map((c) => [c.key, stored[c.key] ?? 0]));
 }
