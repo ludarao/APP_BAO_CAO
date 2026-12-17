@@ -214,9 +214,7 @@ function FormEditor({
   const sameScope = (row: FormRow) =>
     def.rows.filter((x) => x.id !== row.id && x.scope === row.scope);
   const usage = Object.fromEntries(info.usage.map((u) => [u.version, u.periods]));
-  const upgradeNotice = family === "DEPARTMENT"
-    ? "Kỳ cấp phòng đã giao giữ nguyên biểu để bảo toàn cả nháp trên thiết bị. Kỳ chưa giao sẽ dùng biểu mới."
-    : "Kỳ chưa có báo cáo dùng biểu mới ngay. Kỳ đã có báo cáo (kể cả gửi tạm) giữ nguyên biểu cũ.";
+  const upgradeNotice = "Kỳ đã giao giữ nguyên biểu để bảo toàn cả nháp trên thiết bị. Kỳ chưa giao sẽ dùng biểu mới.";
 
   return (
     <>

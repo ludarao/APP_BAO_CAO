@@ -28,7 +28,6 @@ const today = () => new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10
 const daysAgo = (n: number) =>
   new Date(Date.now() + 7 * 3600000 - n * 86400000).toISOString().slice(0, 10);
 
-/** Ba biểu đầu ra (A4:Z11, A16:E21, A24:L48) của một phạm vi, kèm tải Excel 3 sheet. */
 export default function Outputs({
   scope,
   periods,
@@ -140,7 +139,7 @@ export default function Outputs({
           {ready && (
             <a className="button" href={`/api/admin/outputs?${query}&format=xlsx`}>
               <ArrowDownToLine size={16} />
-              Tải Excel 3 biểu
+              Tải Excel
             </a>
           )}
         </div>

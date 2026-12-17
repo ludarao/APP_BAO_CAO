@@ -4,6 +4,7 @@ import {
   departmentForm,
   canonicalValues,
   formOfPeriod,
+  legacyForm2,
   validateForm,
   inputCells,
   type Values,
@@ -68,7 +69,9 @@ describe("Ba biểu đầu ra", () => {
   }));
 
   it("cấp phòng: cột xã phường và dòng toàn tỉnh để trống", () => {
-    const [b1, b2] = buildOutputs({ dept, commune: null, label: "" });
+    const tables = buildOutputs({ dept, commune: null, label: "" });
+    expect(tables).toHaveLength(3);
+    const [b1, b2] = tables;
     const oto = b1.rows[0];
     expect(oto[1]).toBe("Ô tô");
     expect(oto[2]).toBe(25);
@@ -104,5 +107,38 @@ describe("Ba biểu đầu ra", () => {
   it("xã phường riêng: biểu 2 chỉ có dòng tính riêng PC08 trống", () => {
     const [, b2] = buildOutputs({ dept: null, commune, label: "" });
     expect(b2.rows.every((r) => r[2] == null)).toBe(true);
+  });
+
+  it("điền 14 cột C:P từ dữ liệu xã/phường và tính tỷ lệ DVC trên tổng hồ sơ", () => {
+    const monthly = new Totals();
+    monthly.add(defaultForm, {
+      oto_dkm: 10, oto_sangten: 3, oto_capdoi: 2, oto_thuhoi: 1, oto_tt_ld: 2, oto_tt_nk: 1,
+      oto_sohoa: 0, oto_lephi_tt: 1_500_000, oto_lephi_tp: 250_000, oto_dvc_127: 3,
+      oto_xp_th: 2, oto_xp_tien: 2_300_000,
+      moto_dkm: 40, moto_tt_ld: 4, moto_dvc_128: 16, moto_sohoa: 8,
+    });
+    const table = buildOutputs({ dept, commune: monthly, label: "" })[3];
+    expect(table.header.map((row) => row.length)).toEqual([14, 14]);
+    expect(table.rows).toHaveLength(5);
+    expect(table.rows[0]).toEqual([1, "Ô tô", 16, 10, 3, 2, 1, 3, 0, 1.75, 6, 6 / 16, 2, 2.3]);
+    expect(table.rows[4]).toEqual(["Tổng", "", 56, 50, 3, 2, 1, 7, 8, 1.75, 26, 26 / 56, 2, 2.3]);
+    expect(table.rows[2].slice(2)).toEqual(Array(12).fill(null));
+  });
+
+  it("giữ trống số hóa khi kỳ v3 chưa thu thập và đọc được giá trị từ v2", () => {
+    const version3 = formOfPeriod({
+      formVersion: 3,
+      formSnapshot: {
+        ...defaultForm,
+        rows: defaultForm.rows.filter((row) => !row.id.startsWith("sohoa")),
+        rules: defaultForm.rules.filter((rule) => rule.id !== "sohoa_le_total"),
+      },
+    })!;
+    const monthly = new Totals();
+    monthly.add(version3, { oto_dkm: 12, oto_tt_ld: 4 });
+    const total = () => buildOutputs({ dept: null, commune: monthly, label: "" })[3].rows[4];
+    expect(total()[8]).toBeNull();
+    monthly.add(legacyForm2, { oto_dkm: 10, oto_toantrinh: 3, oto_sohoa: 2 });
+    expect(total().slice(7, 9)).toEqual([7, 2]);
   });
 });

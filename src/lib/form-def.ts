@@ -330,7 +330,6 @@ export const legacyForm2: FormDef = {
   ],
 };
 
-/** Biểu 3 theo Google Sheet tháng 12/2026: dịch vụ công tách theo mã thủ tục, thêm lệ phí và cải cách hành chính. */
 export const defaultForm: FormDef = {
   title: "Biểu báo cáo đăng ký xe",
   sections: [
@@ -357,6 +356,8 @@ export const defaultForm: FormDef = {
     { id: "vneid", section: "public", label: "Số hồ sơ đánh giá VNeID", short: "VNeID", unit: "count", scope: "vehicle" },
     { id: "dvc_total", section: "public", label: "Tổng hồ sơ qua DVC", short: "Tổng DVC", hint: "(125) + (126) + (127) + (128) + (129) + (131) + (133) + (135)", unit: "count", scope: "vehicle", calc: { type: "sum", of: ["tt_ld", "tt_nk", "dvc_127", "dvc_128", "dvc_129", "dvc_131", "dvc_133", "dvc_135"] }, role: "dvcTotal" },
     { id: "dvc_rate", section: "public", label: "Tỷ lệ DVC", hint: "Tổng hồ sơ qua DVC / Tổng hồ sơ", unit: "count", scope: "vehicle", calc: { type: "ratio", num: "dvc_total", den: "total" }, role: "dvcRate" },
+    { id: "sohoa", section: "public", label: "23. Hồ sơ đã số hóa", short: "Số hóa", unit: "count", scope: "vehicle" },
+    { id: "sohoa_rate", section: "public", label: "24. Tỷ lệ hồ sơ đã số hóa / hồ sơ phát sinh cùng kỳ", short: "Tỷ lệ số hóa", unit: "count", scope: "vehicle", calc: { type: "ratio", num: "sohoa", den: "total" } },
     { id: "vneid_rate", section: "public", label: "Tỷ lệ đánh giá VNeID", short: "Tỷ lệ VNeID", hint: "Số hồ sơ đánh giá VNeID / Tổng hồ sơ qua DVC", unit: "count", scope: "vehicle", calc: { type: "ratio", num: "vneid", den: "dvc_total" }, role: "vneidRate" },
     { id: "lephi_tt", section: "fee", label: "Lệ phí đăng ký xe toàn trình", short: "LP toàn trình", unit: "money", scope: "vehicle" },
     { id: "lephi_tp", section: "fee", label: "Lệ phí đăng ký xe 1 phần hoặc trực tiếp", short: "LP 1 phần", unit: "money", scope: "vehicle" },
@@ -371,11 +372,12 @@ export const defaultForm: FormDef = {
   rules: [
     { id: "tt_le_dkm", left: "tt_dkm", op: "lte", right: "dkm", level: "error", message: "Tổng hồ sơ đăng ký mới toàn trình không được lớn hơn Đăng ký xe mới." },
     { id: "dvc_le_total", left: "dvc_total", op: "lte", right: "total", level: "warning", message: "Tổng hồ sơ qua DVC lớn hơn Tổng hồ sơ: tỷ lệ DVC sẽ vượt 100%." },
+    { id: "sohoa_le_total", left: "sohoa", op: "lte", right: "total", level: "warning", message: "Hồ sơ số hóa lớn hơn tổng tiếp nhận: tỷ lệ số hóa sẽ vượt 100%." },
     { id: "vneid_le_dvc", left: "vneid", op: "lte", right: "dvc_total", level: "warning", message: "Lớn hơn Tổng hồ sơ qua DVC: tỷ lệ đánh giá sẽ vượt 100%." },
     { id: "pakn_tl_le", left: "pakn_tl", op: "lte", right: "pakn", level: "warning", message: "Số PAKN đã trả lời lớn hơn số PAKN trong tháng." },
   ],
 };
-export const DEFAULT_FORM_VERSION = 3;
+export const DEFAULT_FORM_VERSION = 4;
 
 /** Nhóm biểu: xã phường nhập biểu tháng, cấp phòng nhập biểu tuần. */
 export const families = {

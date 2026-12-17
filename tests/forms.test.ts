@@ -7,6 +7,7 @@ import {
 } from "../src/lib/forms";
 import {
   canonicalValues,
+  DEFAULT_FORM_VERSION,
   defaultForm as form,
   formDefSchema,
   formOfPeriod,
@@ -20,16 +21,16 @@ import {
   vehicles,
   type FormDef,
 } from "../src/lib/form-def";
-const FORM_VERSION = 3;
-describe("Biểu 3 theo Google Sheet", () => {
+const FORM_VERSION = DEFAULT_FORM_VERSION;
+describe("Biểu tháng theo Google Sheet", () => {
   it("biểu mặc định và biểu 2 hợp lệ", () => {
     expect(formDefSchema.safeParse(form).success).toBe(true);
     expect(validateForm(form)).toEqual([]);
     expect(validateForm(legacyForm2)).toEqual([]);
   });
-  it("ô nhập: 17 chỉ tiêu × 4 loại xe + 4 chỉ tiêu chung, khóa không trùng", () => {
+  it("ô nhập: 18 chỉ tiêu × 4 loại xe + 4 chỉ tiêu chung, khóa không trùng", () => {
     const cells = inputCells(form);
-    expect(cells).toHaveLength(17 * 4 + 4);
+    expect(cells).toHaveLength(18 * 4 + 4);
     expect(new Set(cells.map((c) => c.key)).size).toBe(cells.length);
     expect(cells.filter((c) => c.vehicle === null).map((c) => c.key)).toEqual([
       "unit_pakn",
@@ -38,6 +39,14 @@ describe("Biểu 3 theo Google Sheet", () => {
       "unit_vnetraffic",
     ]);
     expect(vehicles).toHaveLength(4);
+  });
+  it("nhập số hóa theo loại xe và tính tỷ lệ trên tổng hồ sơ cùng kỳ", () => {
+    const values = { ...initialValues(form), oto_dkm: 10, oto_sohoa: 4, moto_dkm: 30, moto_sohoa: 21 };
+    expect(valueOf(form, values, "sohoa_rate", "oto")).toBe(0.4);
+    expect(valueOf(form, values, "sohoa_rate", "all")).toBe(25 / 40);
+    expect(valueOf(form, values, "sohoa_rate", "xmd")).toBeNull();
+    expect(canonicalValues(form, values)).not.toHaveProperty("oto_sohoa_rate");
+    expect(inspectValues(form, { ...values, oto_sohoa: 15 }).warnings.oto_sohoa).toBeTruthy();
   });
   it("tính tổng hồ sơ, tổng DVC 8 dòng và tỷ lệ", () => {
     const v = {
@@ -90,7 +99,7 @@ describe("Biểu 3 theo Google Sheet", () => {
   it("kỳ cũ bản 2 vẫn đọc được bằng biểu dựng sẵn", () => {
     expect(formOfPeriod({ formVersion: 2, formSnapshot: [] })).toBe(legacyForm2);
     expect(formOfPeriod({ formVersion: 1, formSnapshot: [] })).toBeNull();
-    expect(formOfPeriod({ formVersion: 3, formSnapshot: form })?.rows).toHaveLength(form.rows.length);
+    expect(formOfPeriod({ formVersion: FORM_VERSION, formSnapshot: form })?.rows).toHaveLength(form.rows.length);
   });
 });
 describe("Kiểm tra biểu do admin chỉnh", () => {

@@ -7,9 +7,7 @@ export function periodsEligibleForFormUpgrade(family: Family, version: number) {
   return {
     kind: families[family].kind,
     formVersion: { lt: version },
-    assignments: family === "DEPARTMENT"
-      ? { none: {} }
-      : { none: { report: { isNot: null } } },
+    assignments: { none: {} },
   };
 }
 

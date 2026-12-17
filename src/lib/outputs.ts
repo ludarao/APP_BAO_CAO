@@ -10,7 +10,7 @@ import {
 } from "./form-def";
 
 /**
- * Ba biểu đầu ra theo bảng trích xuất kết quả:
+ * Biểu đầu ra theo bảng trích xuất kết quả:
  * - Biểu 1 (A4:Z11): hồ sơ theo loại xe, cột PC08 và CẤP XÃ.
  * - Biểu 2 (A16:E21): tỷ lệ tiếp nhận qua DVC trực tuyến.
  * - Biểu 3 (A24:L48): dịch vụ công theo thủ tục.
@@ -23,6 +23,7 @@ export class Totals {
   count = 0;
   add(def: FormDef, values: Values) {
     this.count++;
+    const hasCurrentRegistration = def.rows.some((row) => row.id === "tt_dkm");
     for (const row of def.rows) {
       if (isRatio(row)) continue;
       const cols: Column[] =
@@ -30,7 +31,10 @@ export class Totals {
       for (const col of cols) {
         const v = valueOf(def, values, row.id, col);
         if (v == null) continue;
-        for (const key of [`${row.id}|${col}`, ...(row.role && row.role !== "recordPart" ? [`@${row.role}|${col}`] : [])])
+        const keys = [`${row.id}|${col}`];
+        if (row.role && row.role !== "recordPart") keys.push(`@${row.role}|${col}`);
+        if (row.id === "toantrinh" && !hasCurrentRegistration) keys.push(`tt_dkm|${col}`);
+        for (const key of keys)
           this.sums.set(key, (this.sums.get(key) ?? 0) + v);
       }
     }
@@ -202,7 +206,37 @@ export function buildOutputs(input: {
     strong: [0, 1, 2, 3, 4 + tt.length, 5 + tt.length, t3rows.length - 2, t3rows.length - 1],
     widths: [6, 60, 10, 14, 10, 11, 10, 10, 12, 12, 11, 10],
   };
-  return [t1, t2, t3];
+  const tables = [t1, t2, t3];
+  if (commune) {
+    tables.push({
+      key: "commune-vehicles",
+      sheet: "Tháng - Xe cấp xã",
+      title: "TỔNG HỢP ĐĂNG KÝ XE THÁNG – XÃ/PHƯỜNG",
+      header: [
+        ["STT", "LOẠI XE", "Hồ sơ tiếp nhận trong kỳ", null, null, null, null, "Toàn trình", "Số hóa", "Lệ phí (triệu đồng)", "Dịch vụ công", null, "Xử phạt", null],
+        [null, null, "Tổng hồ sơ", "Đăng ký mới", "Sang tên", "Cấp đổi", "Thu hồi", null, null, null, "Trường hợp", "Tỷ lệ", "Trường hợp", "Số tiền (triệu đồng)"],
+      ],
+      merges: [
+        [0, 0, 1, 0], [0, 1, 1, 1], [0, 2, 0, 6], [0, 7, 1, 7], [0, 8, 1, 8],
+        [0, 9, 1, 9], [0, 10, 0, 11], [0, 12, 0, 13],
+      ],
+      rows: cols.map((col, index) => {
+        const total = c("total", col);
+        const dvc = c("dvc", col);
+        return [
+          col === "all" ? "Tổng" : index + 1,
+          col === "all" ? "" : vehicleNames[col],
+          total, c("dkm", col), c("sangten", col), c("capdoi", col), c("thuhoi", col),
+          c("toantrinh", col), c("sohoa", col), million(c("lephi", col)),
+          dvc, ratio(dvc, total), c("xp", col), million(c("xptien", col)),
+        ];
+      }),
+      formats: ["text", "text", "int", "int", "int", "int", "int", "int", "int", "money", "int", "rate", "int", "money"],
+      strong: [cols.length - 1],
+      widths: [8, 24, 13, 13, 10, 10, 10, 12, 11, 16, 12, 11, 12, 17],
+    });
+  }
+  return tables;
 }
 
 export function formatCell(value: Cell, format: Format) {

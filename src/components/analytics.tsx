@@ -133,7 +133,7 @@ export default function Analytics({
             {(
               [
                 ["dashboard", "Dashboard theo kỳ"],
-                ["tables", "3 biểu đầu ra"],
+                ["tables", "Biểu đầu ra"],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -290,7 +290,7 @@ function CommuneDashboard({
               href={`/api/admin/outputs?scope=commune&periodId=${periodId}&drafts=${drafts}&format=xlsx`}
             >
               <ArrowDownToLine size={16} />
-              Tải Excel 3 biểu
+              Tải Excel các biểu đầu ra
             </a>
           )}
         </div>
