@@ -104,6 +104,23 @@ describe("Ba biểu đầu ra", () => {
     expect(sangten[5]).toBe(8); // 6 + 2
   });
 
+  it("Biểu 3 cấp phòng giữ dòng 7 nhưng loại số nộp phạt khỏi tổng hồ sơ toàn trình", () => {
+    const department = new Totals();
+    department.add(departmentForm, fill(departmentForm, {
+      oto_tt_ld: 12, oto_tt_nk: 1, unit_xp_vu: 1,
+    }));
+    const [, , table] = buildOutputs({ dept: department, commune: null, label: "" });
+    const penalty = table.rows.find((row) => String(row[1]).startsWith("Nộp phạt"));
+    expect(penalty?.[0]).toBe(7);
+    expect(penalty?.slice(4)).toEqual([1, 1, 0, 1, 1, 0, 0, 0]);
+    for (const row of [
+      table.rows.find((entry) => entry[0] === "VIII"),
+      table.rows.find((entry) => entry[1] === "Tổng cộng toàn trình"),
+    ]) {
+      expect(row?.slice(4)).toEqual([13, 13, 0, 1, 13, 0, 0, 0]);
+    }
+  });
+
   it("xã phường riêng: biểu 2 chỉ có dòng tính riêng PC08 trống", () => {
     const [, b2] = buildOutputs({ dept: null, commune, label: "" });
     expect(b2.rows.every((r) => r[2] == null)).toBe(true);

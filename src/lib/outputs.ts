@@ -176,7 +176,7 @@ export function buildOutputs(input: {
   const label = (x: (typeof dvcServices)[number]) => (x.ref ? `${x.label} (${x.ref})` : x.label);
   const tt = dvcServices.filter((x) => x.group === "TT").map((x) => ({ ...x, n: online(x.source) }));
   const mp = dvcServices.filter((x) => x.group === "MP").map((x) => ({ ...x, n: online(x.source) }));
-  const ttSum = tt.reduce((a, x) => a + x.n, 0),
+  const ttSum = tt.filter((service) => service.source !== "xp_vu").reduce((a, x) => a + x.n, 0),
     mpSum = mp.reduce((a, x) => a + x.n, 0),
     all = ttSum + mpSum;
   const blank: Cell[] = Array(8).fill(null);
