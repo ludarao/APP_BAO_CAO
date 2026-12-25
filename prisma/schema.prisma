@@ -181,3 +181,18 @@ model FormTemplate {
 
   @@id([family, version])
 }
+
+/// Kỳ báo cáo đã bị admin xóa: lịch tự động không tạo lại kỳ cùng mã tự động
+/// hoặc cùng loại và khoảng số liệu. Muốn có lại kỳ đó thì tạo tay.
+model DeletedPeriod {
+  key       String   @id
+  kind      String
+  startDay  String
+  endDay    String
+  autoKey   String?
+  title     String
+  deletedAt DateTime @default(now())
+  deletedBy String
+
+  @@index([kind])
+}
