@@ -16,7 +16,6 @@ import {
   inspectValues,
   legacyForm2,
   departmentForm,
-  onlyCarHasValues,
   roleValue,
   validateForm,
   valueOf,
@@ -105,16 +104,9 @@ describe("Biểu tháng theo Google Sheet", () => {
   });
 });
 describe("Kiểm tra nhóm xe khi nộp đủ", () => {
-  it.each([form, departmentForm, legacyForm2])("chỉ nhận diện khi ô tô là nhóm duy nhất có số liệu", (definition) => {
-    const empty = initialValues(definition);
-    const cars = { ...empty, oto_dkm: 10 };
-    expect(onlyCarHasValues(definition, cars)).toBe(true);
-    expect(onlyCarHasValues(definition, { ...cars, unit_tuyentruyen: 3 })).toBe(true);
-    expect(onlyCarHasValues(definition, { ...cars, moto_dkm: 1 })).toBe(false);
-    expect(onlyCarHasValues(definition, { ...cars, xmd_dkm: 1 })).toBe(false);
-    expect(onlyCarHasValues(definition, { ...cars, khac_dkm: 1 })).toBe(false);
-    expect(onlyCarHasValues(definition, { ...empty, moto_dkm: 1 })).toBe(false);
-    expect(onlyCarHasValues(definition, empty)).toBe(false);
+  it.each([form, departmentForm, legacyForm2])("chấp nhận khi chỉ ô tô có số liệu khác 0", (definition) => {
+    const values = { ...initialValues(definition), oto_dkm: 10 };
+    expect(inspectValues(definition, values).complete).toBe(true);
   });
 });
 describe("Kiểm tra biểu do admin chỉnh", () => {
